@@ -53,7 +53,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/reservations/*").hasRole("CLIENT")
                 .requestMatchers(HttpMethod.GET,"/api/auth/me").authenticated()
                 .requestMatchers("/api/admin/dashboard").hasRole("ADMIN")
-                .anyRequest().authenticated())
+                .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                .anyRequest().permitAll())
                 .build();
     }
 
@@ -73,7 +74,7 @@ public class SecurityConfig {
         return  new BCryptPasswordEncoder();
     }
 
-    private UserDetails buildUser(SecurityProperties.UserCredentials credentials, PasswordEncoder passwordEncoder) {
+   /** private UserDetails buildUser(SecurityProperties.UserCredentials credentials, PasswordEncoder passwordEncoder) {
         return User.builder()
                 .username(credentials.getUsername())
                 .password(passwordEncoder.encode(credentials.getPassword()))
@@ -93,4 +94,6 @@ public class SecurityConfig {
         return new InMemoryUserDetailsManager(admin,organisateur,agent,client);
 
     }
+    **/
+
 }

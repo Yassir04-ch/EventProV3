@@ -9,6 +9,7 @@ import ma.eventpro.exception.ConflictException;
 import ma.eventpro.exception.ResourceNotFoundException;
 import ma.eventpro.mapper.UtilisateurMapper;
 import ma.eventpro.repository.UserRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.UUID;
@@ -18,6 +19,7 @@ import java.util.UUID;
 public class UtilisateurService {
     private final UserRepository userRepository;
     private final UtilisateurMapper utilisateurMapper;
+    private final PasswordEncoder passwordEncoder;
 
     private void checkEmailAvailable(String email) {
         if (userRepository.existsByEmail(email)) {
@@ -27,30 +29,34 @@ public class UtilisateurService {
 
     @Transactional
     public UtilisateurResponse createClient(ClientCreateRequest request){
-       checkEmailAvailable(request.getEmail());
-       Client client =  userRepository.save(utilisateurMapper.toEntity(request));
-        return utilisateurMapper.toClientResponse(client);
+        checkEmailAvailable(request.getEmail());
+        Client client = utilisateurMapper.toEntity(request);
+        client.setPassword(hashPassword(request.getPassword()));
+        return utilisateurMapper.toClientResponse(userRepository.save(client));
     }
 
     @Transactional
     public UtilisateurResponse createOrganisateur(OrganisateurCreateRequest request){
         checkEmailAvailable(request.getEmail());
-        Organisateur organisateur = userRepository.save(utilisateurMapper.toEntity(request));
-        return utilisateurMapper.toOrganisateurResponse(organisateur);
+        Organisateur organisateur = utilisateurMapper.toEntity(request);
+        organisateur.setPassword(hashPassword(request.getPassword()));
+        return utilisateurMapper.toOrganisateurResponse(userRepository.save(organisateur));
     }
 
     @Transactional
     public UtilisateurResponse createAdministrateur(AdministrateurCreateRequest request){
         checkEmailAvailable(request.getEmail());
-        Administrateur administrateur = userRepository.save(utilisateurMapper.toEntity(request));
-        return utilisateurMapper.toAdministrateurResponce(administrateur);
+        Administrateur administrateur = utilisateurMapper.toEntity(request);
+        administrateur.setPassword(hashPassword(request.getPassword()));
+        return utilisateurMapper.toAdministrateurResponce(userRepository.save(administrateur));
     }
 
     @Transactional
     public UtilisateurResponse createAgentControle(AgentControleCreateRequest request){
         checkEmailAvailable(request.getEmail());
-        AgentControle agentControle = userRepository.save(utilisateurMapper.toEntity(request));
-        return utilisateurMapper.toAgentControleResponce(agentControle);
+        AgentControle agentControle = utilisateurMapper.toEntity(request);
+        agentControle.setPassword(hashPassword(request.getPassword()));
+        return utilisateurMapper.toAgentControleResponce( userRepository.save(agentControle));
     }
 
     @Transactional
@@ -98,4 +104,7 @@ public class UtilisateurService {
         throw new IllegalStateException("Type utilisateur non reconnu");
     }
 
+    public String hashPassword(String password) {
+        return passwordEncoder.encode(password);
+    }
 }
