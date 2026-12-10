@@ -1,8 +1,11 @@
 package ma.eventpro.service;
 
+import jakarta.transaction.Transactional;
+import ma.eventpro.exception.ValidationException;
 import lombok.RequiredArgsConstructor;
 import ma.eventpro.entity.RefreshToken;
 import ma.eventpro.entity.User;
+import ma.eventpro.exception.ResourceNotFoundException;
 import ma.eventpro.repository.RefreshTokenRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -20,6 +23,7 @@ public class RefreshTokenService {
     @Value("${app.jwt.refresh-expiration-ms}")
     private long refreshExpiration;
     private final SecureRandom random = new SecureRandom();
+    @Transactional
     public String createResreshToken(User user){
         byte[] randomBytes = new byte[32];
         random.nextBytes(randomBytes);
@@ -42,6 +46,19 @@ public class RefreshTokenService {
         } catch (Exception exception) {
             throw new IllegalStateException("Unable to hash refresh token", exception);
         }
+    }
+
+    public RefreshToken verifyRefreshToken(String token){
+        String tokenHash = hashToken(token);
+        RefreshToken refreshToken = refreshTokenRepository.findByTokenHash(tokenHash)
+                .orElseThrow(() -> new ResourceNotFoundException("token not found"));
+        if(refreshToken.isRevoked()){
+            throw new ValidationException("Refresh token is revoked");
+        }
+        if(refreshToken.getExpiryDate().isAfter(Instant.now())){
+            throw new ValidationException("Refresh token is expiry");
+        }
+        return refreshToken;
     }
 
 }
