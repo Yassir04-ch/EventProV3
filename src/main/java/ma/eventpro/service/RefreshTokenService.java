@@ -55,7 +55,7 @@ public class RefreshTokenService {
         if(refreshToken.isRevoked()){
             throw new ValidationException("Refresh token is revoked");
         }
-        if(refreshToken.getExpiryDate().isAfter(Instant.now())){
+        if(refreshToken.getExpiryDate().isBefore(Instant.now())){
             throw new ValidationException("Refresh token is expiry");
         }
         return refreshToken;

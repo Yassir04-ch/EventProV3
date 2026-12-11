@@ -3,6 +3,7 @@ package ma.eventpro.service;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import ma.eventpro.dto.request.LoginRequest;
+import ma.eventpro.dto.request.LogoutRequest;
 import ma.eventpro.dto.request.RefreshTokenRequest;
 import ma.eventpro.dto.response.LoginResponse;
 import ma.eventpro.entity.RefreshToken;
@@ -52,6 +53,12 @@ public class AuthService {
         response.setRefreshToken(newRefreshToken);
         response.setTokenType("Bearer");
         return response;
+    }
+
+    @Transactional
+    public void logout(LogoutRequest request) {
+        RefreshToken refreshToken = refreshTokenService.verifyRefreshToken(request.getRefreshToken());
+        refreshToken.setRevoked(true);
     }
 
 }
