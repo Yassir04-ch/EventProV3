@@ -11,10 +11,9 @@ import ma.eventpro.entity.enums.EventStatus;
 import ma.eventpro.entity.enums.ReservationStatus;
 import ma.eventpro.exception.*;
 import ma.eventpro.mapper.ReservationMapper;
-import ma.eventpro.repository.CategorieBilletRepository;
-import ma.eventpro.repository.ClientRepository;
-import ma.eventpro.repository.LigneReservationRepository;
-import ma.eventpro.repository.ReservationRepository;
+import ma.eventpro.repository.*;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -29,16 +28,14 @@ public class ReservationService {
     private final ReservationRepository reservationRepository;
     private final LigneReservationRepository ligneReservationRepository;
     private final CategorieBilletRepository categorieBilletRepository;
-    private final ClientRepository clientRepository;
     private final PromotionService promotionService;
     private final ReservationMapper reservationMapper;
+    private final UserRepository userRepository;
 
 
     @Transactional
-    public ReservationResponse createReservation(ReservationCreateRequest request) {
-        Client client = clientRepository.findById(request.getClientId())
-                .orElseThrow(()->new ClientNotFound("Client Not found"));
-
+    public ReservationResponse createReservation(ReservationCreateRequest request , String email) {
+        Client client = getAuthenticatedClient(email);
         List<LigneReservationRequest> requestedLines = sortAndEviteDuplicate(request.getLinesreserv());
 
         Instant now = Instant.now();
@@ -139,15 +136,19 @@ public class ReservationService {
     }
 
     @Transactional
-    public ReservationResponse cancelReservation(Long id){
+    public ReservationResponse cancelReservation(Long id , Authentication authentication){
         Reservation reservation = reservationRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Reservation not found"));
+
+        checkReservationAccess(reservation, authentication);
+
         returnReservedPlaces(reservation);
         reservation.setStatus(ReservationStatus.CANCELED);
         return reservationMapper.toResponse(reservation);
     }
 
     private void returnReservedPlaces(Reservation reservation){
+
         for(LigneReservation ligne : reservation.getLines()){
             Long categorieId = ligne.getCategorieBillet().getId();
 
@@ -162,9 +163,11 @@ public class ReservationService {
     }
 
     @Transactional
-    public ReservationResponse getById(Long id){
+    public ReservationResponse getById(Long id , Authentication authentication){
         Reservation reservation = reservationRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Reservation Not Found"));
+
+        checkReservationAccess(reservation, authentication);
         return reservationMapper.toResponse(reservation);
     }
 
@@ -179,8 +182,29 @@ public class ReservationService {
     }
 
     @Transactional
-    public List<ReservationResponse> getByClientId(UUID clientId){
-        return reservationRepository.findByClientId(clientId).stream()
+    public List<ReservationResponse> getMyReservations(String email){
+        Client client = getAuthenticatedClient(email);
+        return reservationRepository.findByClientId(client.getId()).stream()
                 .map(reservationMapper::toResponse).toList();
+    }
+
+    private Client getAuthenticatedClient(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (!(user instanceof Client client)) {
+            throw new ValidationException("Seul un client peut effectuer cette action");
+        }
+        return client;
+    }
+
+    private void checkReservationAccess(Reservation reservation, Authentication authentication) {
+
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
+        boolean isOwner = reservation.getClient().getEmail().equals(authentication.getName());
+
+        if (!isAdmin && !isOwner) {
+            throw new AccessDeniedException("Vous n'avez pas accès à cette réservation");
+        }
     }
 }
