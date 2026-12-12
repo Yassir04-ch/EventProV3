@@ -16,6 +16,7 @@ import ma.eventpro.repository.PaiementRepository;
 import ma.eventpro.repository.RemboursementRepository;
 import ma.eventpro.repository.UserRepository;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -121,9 +122,17 @@ public class RemboursementService {
     }
 
     @Transactional
-    public RemboursementResponse getById(Long id) {
-        return remboursementMapper.toResponse(remboursementRepository.findById(id)
-                .orElseThrow(() -> new RemboursementNotFound("Remboursement not found")));
+    public RemboursementResponse getById(Long id, Authentication authentication) {
+        Remboursement remboursement = remboursementRepository.findById(id)
+                .orElseThrow(() -> new RemboursementNotFound("Remboursement not found"));
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+        String email = remboursement.getPayment().getReservation().getClient().getEmail();
+        if (!isAdmin && !email.equals(authentication.getName())) {
+            throw new AccessDeniedException("Accès refusé");
+        }
+
+        return remboursementMapper.toResponse(remboursement);
     }
 
     private Client getAuthenticatedClient(String email) {

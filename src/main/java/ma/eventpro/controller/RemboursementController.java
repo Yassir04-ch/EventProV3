@@ -26,7 +26,7 @@ public class RemboursementController {
 
 
     @GetMapping("/{id}")
-    public ResponseEntity<RemboursementResponse> getRemboursement(@PathVariable Long id){
-        return ResponseEntity.ok(remboursementService.getById(id));
+    public ResponseEntity<RemboursementResponse> getRemboursement(@PathVariable Long id , Authentication authentication){
+        return ResponseEntity.ok(remboursementService.getById(id, authentication));
     }
 }
