@@ -16,7 +16,6 @@ import ma.eventpro.exception.EventNotFound;
 import ma.eventpro.exception.OrganisateurNotFound;
 import ma.eventpro.exception.ValidationException;
 import ma.eventpro.mapper.EvenementMapper;
-import ma.eventpro.repository.CategorieBilletRepository;
 import ma.eventpro.repository.EvenementRepostory;
 import ma.eventpro.repository.OrganisateurRepository;
 import ma.eventpro.repository.ReservationRepository;
@@ -25,7 +24,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.*;
 
 @Service
@@ -155,8 +153,7 @@ public class EventService {
 
     private Organisateur getAuthenticatedOrganisateur(String email) {
         return organisateurRepository.findByEmail(email)
-                .orElseThrow(() ->
-                        new OrganisateurNotFound("Organisateur not found"));
+                .orElseThrow(() -> new OrganisateurNotFound("Organisateur not found"));
     }
 
     private Evenement getEventAndCheckOwner(Long id, String email) {
@@ -166,11 +163,6 @@ public class EventService {
             throw new AccessDeniedException("Cet événement ne vous appartient pas");
         }
         return evenement;
-    }
-
-    private boolean hasRole(Authentication authentication, String role) {
-        return authentication.getAuthorities().stream()
-                     .anyMatch(authority -> authority.getAuthority().equals(role));
     }
 
 }

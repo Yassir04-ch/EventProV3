@@ -12,10 +12,8 @@ import ma.eventpro.entity.enums.ReservationStatus;
 import ma.eventpro.exception.*;
 import ma.eventpro.mapper.BilletMapper;
 import ma.eventpro.mapper.PaiementMapper;
-import ma.eventpro.repository.BilletRepository;
-import ma.eventpro.repository.CategorieBilletRepository;
-import ma.eventpro.repository.PaiementRepository;
-import ma.eventpro.repository.ReservationRepository;
+import ma.eventpro.repository.*;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -33,11 +31,18 @@ public class PaiementService {
     private final CategorieBilletRepository categorieBilletRepository;
     private final PaiementMapper paiementMapper;
     private final BilletMapper billetMapper;
+    private final UserRepository userRepository;
 
     @Transactional
-    public PaiementResponse createPaiement(PaiementCreateRequest request){
+    public PaiementResponse createPaiement(PaiementCreateRequest request , String email){
+        Client client = getAuthenticatedClient(email);
+
         Reservation reservation = reservationRepository.findById(request.getReservationId())
                 .orElseThrow(()->new ReservationNotFound("résérvation not found"));
+
+        if (!reservation.getClient().getId().equals(client.getId())) {
+            throw new AccessDeniedException("Cette réservation ne vous appartient pas");
+        }
         if(reservation.getStatus() == ReservationStatus.EXPIRED){
             throw new ReservationExpired("réservation a Expired La réservation a expiré créer une nouvelle réservation");
         }
@@ -51,7 +56,7 @@ public class PaiementService {
         Paiement paiement = new Paiement();
         paiement.setReservation(reservation);
         paiement.setAmount(amount);
-        paiement.setReference("Pay-"+ UUID.randomUUID().toString());
+        paiement.setReference("Pay-"+ UUID.randomUUID());
         paiement.setPaymentDate(Instant.now());
         paiement.setStatus(PaymentStatus.SUCCESS);
         reservation.setStatus(ReservationStatus.CONFIRMED);
@@ -80,6 +85,15 @@ public class PaiementService {
             }
         }
         return billetResponses;
+    }
+
+    private Client getAuthenticatedClient(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (!(user instanceof Client client)) {
+            throw new AccessDeniedException("Seul un client peut effectuer cette action");
+        }
+        return client;
     }
 
 

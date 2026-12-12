@@ -9,6 +9,7 @@ import ma.eventpro.dto.response.CategorieBilletResponse;
 import ma.eventpro.service.CategorieBilletService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -21,16 +22,16 @@ public class CategorieBilletController {
     private final CategorieBilletService categorieBilletService;
 
     @PostMapping("/{eventId}")
-    public ResponseEntity<CategorieBilletResponse> createCategorie(@PathVariable Long eventId , @RequestParam UUID organisateurId,@RequestBody CategorieBilletRequest request){
-        CategorieBilletResponse response = categorieBilletService.addCategorie(eventId, organisateurId, request);
+    public ResponseEntity<CategorieBilletResponse> createCategorie(@PathVariable Long eventId , Authentication authentication,@RequestBody CategorieBilletRequest request){
+        CategorieBilletResponse response = categorieBilletService.addCategorie(eventId, authentication.getName(), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
 
     }
 
     @PatchMapping("/{id}")
-    public ResponseEntity<CategorieBilletResponse> updateCategorie(@PathVariable Long id,@RequestParam UUID organisateurId,
+    public ResponseEntity<CategorieBilletResponse> updateCategorie(@PathVariable Long id, Authentication authentication,
                                                                    @Valid @RequestBody CategorieBilletUpdateRequest request) {
-        CategorieBilletResponse response = categorieBilletService.updateCategorie(id, organisateurId, request);
+        CategorieBilletResponse response = categorieBilletService.updateCategorie(id, authentication.getName(), request);
         return ResponseEntity.ok(response);
     }
 }

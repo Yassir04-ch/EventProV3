@@ -1,26 +1,18 @@
 package ma.eventpro.service;
 
 import jakarta.transaction.Transactional;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import ma.eventpro.dto.request.PromotionCreateRequest;
 import ma.eventpro.dto.response.PromotionResponse;
-import ma.eventpro.entity.Evenement;
-import ma.eventpro.entity.Promotion;
-import ma.eventpro.entity.enums.DiscountType;
-import ma.eventpro.exception.ConflictException;
-import ma.eventpro.exception.EventNotFound;
-import ma.eventpro.exception.PromotionNotFound;
-import ma.eventpro.exception.ValidationException;
+import ma.eventpro.entity.*;
+import ma.eventpro.exception.*;
 import ma.eventpro.mapper.PromotionMapper;
 import ma.eventpro.repository.EvenementRepostory;
-import ma.eventpro.repository.OrganisateurRepository;
 import ma.eventpro.repository.PromotionRepository;
+import ma.eventpro.repository.UserRepository;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import org.springframework.web.bind.annotation.RequestBody;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Service
@@ -29,9 +21,16 @@ public class PromotionService {
     private final PromotionRepository promotionRepository;
     private final EvenementRepostory evenementRepostory;
     private final PromotionMapper promotionMapper;
+    private final UserRepository userRepository;
 
     @Transactional
-    public PromotionResponse createPromotion(PromotionCreateRequest request){
+    public PromotionResponse createPromotion(PromotionCreateRequest request , String email){
+        Organisateur organisateur = getAuthenticatedOrganisateur(email);
+        Evenement evenement = evenementRepostory.findById(request.getEvenementId())
+                    .orElseThrow(() -> new EventNotFound("Evenement not found"));
+        if (!evenement.getOrganisateur().getId().equals(organisateur.getId())) {
+            throw new AccessDeniedException("Cette réservation ne vous appartient pas");
+        }
         if (request.getEndDate().isBefore(request.getStartDate())) {
             throw new ValidationException("date de fin doit étre après la date de début");
         }
@@ -41,12 +40,9 @@ public class PromotionService {
         }
         Promotion promotion = promotionMapper.toEntity(request);
         promotion.setCode(code);
+        promotion.setEvenement(evenement);
 
-        if (request.getEvenementId() != null) {
-            Evenement evenement = evenementRepostory.findById(request.getEvenementId())
-                    .orElseThrow(() -> new EventNotFound("Evenement not found"));
-            promotion.setEvenement(evenement);
-        }
+
         return promotionMapper.toResponse(promotionRepository.save(promotion));
     }
 
@@ -75,6 +71,15 @@ public class PromotionService {
         boolean inPeriod = !today.isBefore(promotion.getStartDate()) && !today.isAfter(promotion.getEndDate());
         boolean limitOk = promotion.getUsageCount() < promotion.getUsageLimit();
         return inPeriod && limitOk;
+    }
+
+    private Organisateur getAuthenticatedOrganisateur(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (!(user instanceof Organisateur organisateur)) {
+            throw new AccessDeniedException("Seul un organisateur peut effectuer cette action");
+        }
+        return organisateur;
     }
 
 }
