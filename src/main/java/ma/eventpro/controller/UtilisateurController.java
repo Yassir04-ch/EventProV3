@@ -8,6 +8,7 @@ import ma.eventpro.dto.response.UtilisateurResponse;
 import ma.eventpro.service.UtilisateurService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.function.EntityResponse;
 
@@ -41,13 +42,13 @@ public class UtilisateurController {
         return ResponseEntity.status(HttpStatus.CREATED).body(utilisateurService.createAgentControle(request));
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<UtilisateurResponse> getProfile(@PathVariable UUID id){
-        return ResponseEntity.ok(utilisateurService.getById(id));
+    @GetMapping("/profile")
+    public ResponseEntity<UtilisateurResponse> getProfile(Authentication authentication){
+        return ResponseEntity.ok(utilisateurService.getById(authentication.getName()));
     }
 
-    @PutMapping("/{id}/profile")
-    public ResponseEntity<UtilisateurResponse> updateProfile(@PathVariable UUID id , @Valid @RequestBody UtilisateurUpdateRequest request){
-        return ResponseEntity.ok(utilisateurService.updateProfile(id,request));
+    @PutMapping("/profile")
+    public ResponseEntity<UtilisateurResponse> updateProfile(Authentication authentication , @Valid @RequestBody UtilisateurUpdateRequest request){
+        return ResponseEntity.ok(utilisateurService.updateProfile(authentication.getName(),request));
     }
 }

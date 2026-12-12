@@ -9,18 +9,16 @@ import ma.eventpro.entity.enums.BilletStatus;
 import ma.eventpro.entity.enums.PaymentStatus;
 import ma.eventpro.entity.enums.RefundStatus;
 import ma.eventpro.entity.enums.ReservationStatus;
-import ma.eventpro.exception.ConflictException;
-import ma.eventpro.exception.PaiementNotFound;
-import ma.eventpro.exception.RemboursementNotFound;
-import ma.eventpro.exception.ValidationException;
+import ma.eventpro.exception.*;
 import ma.eventpro.mapper.RemboursementMapper;
 import ma.eventpro.repository.BilletRepository;
 import ma.eventpro.repository.PaiementRepository;
 import ma.eventpro.repository.RemboursementRepository;
+import ma.eventpro.repository.UserRepository;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
@@ -33,10 +31,11 @@ public class RemboursementService {
     private final RemboursementMapper remboursementMapper;
     private final PaiementRepository paiementRepository;
     private final BilletRepository billetRepository;
+    private final UserRepository userRepository;
 
     @Transactional
-    public RemboursementResponse creatRemboursement(RemboursementCreateRequest request){
-        UUID clientId = request.getClientId();
+    public RemboursementResponse creatRemboursement(RemboursementCreateRequest request , String email){
+        Client client = getAuthenticatedClient(email);
         Long paiementId = request.getPaiementId();
         Paiement paiement = paiementRepository.findById(paiementId)
                 .orElseThrow(()->new PaiementNotFound("paiement not found"));
@@ -49,7 +48,7 @@ public class RemboursementService {
         }
 
         Evenement evenement = lignes.get(0).getCategorieBillet().getEvenement();
-        valideReservation(reservation,clientId);
+        valideReservation(reservation,client.getId());
 
         valideDate(evenement);
 
@@ -125,6 +124,15 @@ public class RemboursementService {
     public RemboursementResponse getById(Long id) {
         return remboursementMapper.toResponse(remboursementRepository.findById(id)
                 .orElseThrow(() -> new RemboursementNotFound("Remboursement not found")));
+    }
+
+    private Client getAuthenticatedClient(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (!(user instanceof Client client)) {
+            throw new AccessDeniedException("Seul un client peut effectuer cette action");
+        }
+        return client;
     }
 
 

@@ -60,8 +60,8 @@ public class UtilisateurService {
     }
 
     @Transactional
-    public UtilisateurResponse getById(UUID id){
-        User user = userRepository.findById(id)
+    public UtilisateurResponse getById(String email){
+        User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("Utilisateur not found"));
         if(user instanceof Client client){
             return utilisateurMapper.toClientResponse(client);
@@ -79,25 +79,25 @@ public class UtilisateurService {
     }
 
     @Transactional
-    public UtilisateurResponse updateProfile(UUID id, UtilisateurUpdateRequest request) {
-        User utilisateur = userRepository.findById(id)
+    public UtilisateurResponse updateProfile(String email, UtilisateurUpdateRequest request) {
+        User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("Utilisateur introuvable"));
-        if (request.getEmail() != null && userRepository.existsByEmailAndIdNot(request.getEmail(), id)) {
+        if (request.getEmail() != null && userRepository.existsByEmailAndIdNot(request.getEmail(), user.getId())) {
             throw new ConflictException("Cet émail est déja utilisé");
             }
-        if (utilisateur instanceof Client client) {
+        if (user instanceof Client client) {
             utilisateurMapper.updateUtilisateur(request, client);
             return utilisateurMapper.toClientResponse(client);
         }
-        if (utilisateur instanceof Organisateur organisateur) {
+        if (user instanceof Organisateur organisateur) {
             utilisateurMapper.updateUtilisateur(request, organisateur);
             return utilisateurMapper.toOrganisateurResponse(organisateur);
         }
-        if (utilisateur instanceof Administrateur administrateur) {
+        if (user instanceof Administrateur administrateur) {
             utilisateurMapper.updateUtilisateur(request, administrateur);
             return utilisateurMapper.toAdministrateurResponce(administrateur);
         }
-        if (utilisateur instanceof AgentControle agentControle) {
+        if (user instanceof AgentControle agentControle) {
             utilisateurMapper.updateUtilisateur(request, agentControle);
             return utilisateurMapper.toAgentControleResponce(agentControle);
         }

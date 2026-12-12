@@ -8,6 +8,7 @@ import ma.eventpro.dto.response.RemboursementResponse;
 import ma.eventpro.service.RemboursementService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.function.EntityResponse;
 
@@ -19,8 +20,8 @@ public class RemboursementController {
     private final RemboursementService remboursementService;
 
     @PostMapping
-    public ResponseEntity<RemboursementResponse> createRemboursement(@Valid @RequestBody RemboursementCreateRequest request){
-        return ResponseEntity.status(HttpStatus.CREATED).body(remboursementService.creatRemboursement(request));
+    public ResponseEntity<RemboursementResponse> createRemboursement(@Valid @RequestBody RemboursementCreateRequest request , Authentication authentication){
+        return ResponseEntity.status(HttpStatus.CREATED).body(remboursementService.creatRemboursement(request , authentication.getName()));
     }
 
 

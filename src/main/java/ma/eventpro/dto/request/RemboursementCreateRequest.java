@@ -14,6 +14,4 @@ import java.util.UUID;
 public class RemboursementCreateRequest {
     @NotNull(message = "Paiement et obligatoire")
     private Long paiementId;
-    @NotNull(message = "Cleint et obligatoire")
-    private UUID clientId;
 }
