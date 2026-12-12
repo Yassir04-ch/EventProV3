@@ -20,6 +20,8 @@ import ma.eventpro.repository.CategorieBilletRepository;
 import ma.eventpro.repository.EvenementRepostory;
 import ma.eventpro.repository.OrganisateurRepository;
 import ma.eventpro.repository.ReservationRepository;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -36,9 +38,8 @@ public class EventService {
     private final RemboursementService remboursementService;
 
     @Transactional
-    public EvenementResponse createEvent(EventCreateRequest request){
-        Organisateur organisateur = organisateurRepository.findById(request.getOrganisateurId())
-                .orElseThrow(()->new OrganisateurNotFound("Organisateur not found"));
+    public EvenementResponse createEvent(EventCreateRequest request , String email){
+        Organisateur organisateur = getAuthenticatedOrganisateur(email);
 
         validateDates(request);
         validateCategories(request.getCategories());
@@ -53,9 +54,8 @@ public class EventService {
     }
 
     @Transactional
-    public EvenementResponse publishEvent(long id){
-        Evenement evenement = evenementRepostory.findById(id)
-                .orElseThrow(() -> new EventNotFound("Evenement not found"));
+    public EvenementResponse publishEvent(long id , String email){
+        Evenement evenement = getEventAndCheckOwner(id, email);
 
         if (evenement.getStatus() != EventStatus.DRAFT) {
             throw new ConflictException("Seul un événement DRAFT peut étre publié");
@@ -67,21 +67,6 @@ public class EventService {
         evenement.setStatus(EventStatus.PUBLISHED);
         return evenementMapper.toResponse(evenement);
     }
-
-    @Transactional
-    public EvenementResponse cancelEvent(Long id) {
-        Evenement evenement = evenementRepostory.findById(id)
-                .orElseThrow(() -> new EventNotFound("Evenement not found"));
-        if (evenement.getStatus() == EventStatus.CANCELED) {
-            throw new ConflictException("événement est déja annulé");
-        }
-        if (evenement.getStatus() == EventStatus.COMPLETED) {
-            throw new ConflictException("Un événement terminé ne peut pas étre annulé");
-        }
-        evenement.setStatus(EventStatus.CANCELED);
-        return evenementMapper.toResponse(evenement);
-    }
-
 
     @Transactional
     public List<EvenementResponse> getPublishedEvents() {
@@ -132,18 +117,10 @@ public class EventService {
     }
 
     @Transactional
-    public void annulerEvent(Long id , UUID organisateurId){
-        Evenement evenement = evenementRepostory.findById(id)
-                .orElseThrow(()->new EventNotFound("event not found"));
-        if(!evenement.getOrganisateur().getId().equals(organisateurId)){
-            throw new ValidationException("Cet événement n'appartient pas à cet organisateur");
-        }
-        if (evenement.getStatus() == EventStatus.CANCELED) {
-            throw new ValidationException("Cet événement est déjà annulé");
-        }
-        if (evenement.getStatus() == EventStatus.COMPLETED) {
-            throw new ValidationException("Cet événement est Terminée");
-        }
+    public void annulerEvent(Long id , String email){
+        Evenement evenement = getEventAndCheckOwner(id, email);
+        validateCancellation(evenement);
+
         List<Reservation> reservations = reservationRepository.findByEventIdAndStatus(evenement.getId() , ReservationStatus.CONFIRMED);
         for(Reservation reservation : reservations){
             remboursementService.returnPlaces(reservation);
@@ -151,13 +128,18 @@ public class EventService {
         evenement.setStatus(EventStatus.CANCELED);
     }
 
-    @Transactional
-    public EvenementResponse updateEvent(Long id,UUID organisateurId , EventUpdateRequest request){
-        Evenement evenement = evenementRepostory.findById(id)
-                .orElseThrow(()->new EventNotFound("evenement not found"));
-        if(!evenement.getOrganisateur().getId().equals(organisateurId)){
-            throw new ValidationException("Cet événement n'appartient pas à ce organisateur");
+    private void validateCancellation(Evenement evenement) {
+        if (evenement.getStatus() == EventStatus.CANCELED) {
+            throw new ConflictException("Cet événement est déjà annulé");
         }
+        if (evenement.getStatus() == EventStatus.COMPLETED) {
+            throw new ConflictException("Un événement terminé ne peut pas être annulé");
+        }
+    }
+
+    @Transactional
+    public EvenementResponse updateEvent(Long id,String email , EventUpdateRequest request){
+        Evenement evenement = getEventAndCheckOwner(id, email);
         if (evenement.getStatus() != EventStatus.DRAFT) {
             throw new ValidationException("Seuls les événements en brouillon peuvent étre modifiés");
         }
@@ -165,8 +147,30 @@ public class EventService {
         return evenementMapper.toResponse(evenement);
     }
     @Transactional
-    public List<EvenementResponse> getMyEvent(UUID organisateurId){
-        return evenementRepostory.findByOrganisateurId(organisateurId).stream()
+    public List<EvenementResponse> getMyEvent(String email){
+        Organisateur organisateur = getAuthenticatedOrganisateur(email);
+        return evenementRepostory.findByOrganisateurId(organisateur.getId()).stream()
                 .map(evenementMapper::toResponse).toList();
     }
+
+    private Organisateur getAuthenticatedOrganisateur(String email) {
+        return organisateurRepository.findByEmail(email)
+                .orElseThrow(() ->
+                        new OrganisateurNotFound("Organisateur not found"));
+    }
+
+    private Evenement getEventAndCheckOwner(Long id, String email) {
+        Evenement evenement = evenementRepostory.findById(id)
+                .orElseThrow(() -> new EventNotFound("Evenement not found"));
+        if (!evenement.getOrganisateur().getEmail().equals(email)) {
+            throw new AccessDeniedException("Cet événement ne vous appartient pas");
+        }
+        return evenement;
+    }
+
+    private boolean hasRole(Authentication authentication, String role) {
+        return authentication.getAuthorities().stream()
+                     .anyMatch(authority -> authority.getAuthority().equals(role));
+    }
+
 }
