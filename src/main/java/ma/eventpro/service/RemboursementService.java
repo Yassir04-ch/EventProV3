@@ -14,7 +14,6 @@ import ma.eventpro.mapper.RemboursementMapper;
 import ma.eventpro.repository.BilletRepository;
 import ma.eventpro.repository.PaiementRepository;
 import ma.eventpro.repository.RemboursementRepository;
-import ma.eventpro.repository.UserRepository;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -23,7 +22,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -32,25 +30,26 @@ public class RemboursementService {
     private final RemboursementMapper remboursementMapper;
     private final PaiementRepository paiementRepository;
     private final BilletRepository billetRepository;
-    private final UserRepository userRepository;
 
     @Transactional
-    public RemboursementResponse creatRemboursement(RemboursementCreateRequest request , String email){
-        Client client = getAuthenticatedClient(email);
+    public RemboursementResponse creatRemboursement(RemboursementCreateRequest request , Authentication authentication){
         Long paiementId = request.getPaiementId();
         Paiement paiement = paiementRepository.findById(paiementId)
                 .orElseThrow(()->new PaiementNotFound("paiement not found"));
-
-        validePaiement(paiement);
         Reservation reservation = paiement.getReservation();
+
+        checkReservationAccess(reservation , authentication);
+        validePaiement(paiement);
+
         List<LigneReservation> lignes = reservation.getLines();
         if (lignes.isEmpty()) {
             throw new ValidationException("La réservation ne contient aucune ligne");
         }
 
         Evenement evenement = lignes.get(0).getCategorieBillet().getEvenement();
-        valideReservation(reservation,client.getId());
-
+        if(reservation.getStatus() != ReservationStatus.CONFIRMED){
+            throw new ConflictException("Seule une réservation confirmée peut être remboursée");
+        }
         valideDate(evenement);
 
         List<Billet> billets = billetRepository.findByLineReservationIn(lignes);
@@ -77,14 +76,6 @@ public class RemboursementService {
         }
     }
 
-    public void valideReservation(Reservation reservation , UUID clientId){
-        if(!reservation.getClient().getId().equals(clientId)){
-            throw new ValidationException("Ce paiement n'appartient pas à ce client");
-        }
-        if(reservation.getStatus() != ReservationStatus.CONFIRMED){
-            throw new ConflictException("Seule une réservation confirmée peut être remboursée");
-        }
-    }
 
     public void valideDate(Evenement evenement){
         Instant date = Instant.now();
@@ -135,13 +126,14 @@ public class RemboursementService {
         return remboursementMapper.toResponse(remboursement);
     }
 
-    private Client getAuthenticatedClient(String email) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        if (!(user instanceof Client client)) {
-            throw new AccessDeniedException("Seul un client peut effectuer cette action");
+    private void checkReservationAccess(Reservation reservation, Authentication authentication) {
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
+        boolean isOwner = reservation.getClient().getEmail().equals(authentication.getName());
+
+        if (!isAdmin && !isOwner) {
+            throw new AccessDeniedException("Vous n'avez pas accès à cette réservation");
         }
-        return client;
     }
 
 

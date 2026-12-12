@@ -23,12 +23,12 @@ public class EventController {
 
     @PostMapping
     public ResponseEntity<EvenementResponse> createEvent(@Valid @RequestBody EventCreateRequest request , Authentication authentication){
-        return ResponseEntity.status(HttpStatus.CREATED).body(eventService.createEvent(request , authentication.getName()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(eventService.createEvent(request , authentication));
     }
 
     @PutMapping("/{id}/publish")
     public ResponseEntity<EvenementResponse> publishEvent(@PathVariable Long id , Authentication authentication){
-        return ResponseEntity.ok(eventService.publishEvent(id ,authentication.getName()));
+        return ResponseEntity.ok(eventService.publishEvent(id ,authentication));
     }
 
     @GetMapping("/{id}")
@@ -43,13 +43,13 @@ public class EventController {
 
     @PatchMapping("/{id}/cancel")
     public ResponseEntity<Void> annulerEvent(@PathVariable Long id , Authentication authentication){
-        eventService.annulerEvent(id, authentication.getName());
+        eventService.annulerEvent(id, authentication);
         return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/{id}/Modifier")
     public ResponseEntity<EvenementResponse> updateEvent(@PathVariable Long id , Authentication authentication , @RequestBody EventUpdateRequest request){
-        return ResponseEntity.ok(eventService.updateEvent(id, authentication.getName() , request));
+        return ResponseEntity.ok(eventService.updateEvent(id, authentication , request));
     }
 
     @GetMapping("/MyEvent")

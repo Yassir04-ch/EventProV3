@@ -14,6 +14,7 @@ import ma.eventpro.mapper.BilletMapper;
 import ma.eventpro.mapper.PaiementMapper;
 import ma.eventpro.repository.*;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -28,21 +29,18 @@ public class PaiementService {
     private final PaiementRepository paiementRepository;
     private final ReservationRepository reservationRepository;
     private final BilletRepository billetRepository;
-    private final CategorieBilletRepository categorieBilletRepository;
     private final PaiementMapper paiementMapper;
     private final BilletMapper billetMapper;
     private final UserRepository userRepository;
 
     @Transactional
-    public PaiementResponse createPaiement(PaiementCreateRequest request , String email){
-        Client client = getAuthenticatedClient(email);
+    public PaiementResponse createPaiement(PaiementCreateRequest request , Authentication authentication){
 
         Reservation reservation = reservationRepository.findById(request.getReservationId())
                 .orElseThrow(()->new ReservationNotFound("résérvation not found"));
 
-        if (!reservation.getClient().getId().equals(client.getId())) {
-            throw new AccessDeniedException("Cette réservation ne vous appartient pas");
-        }
+        checkEventAccess( reservation,  authentication);
+
         if(reservation.getStatus() == ReservationStatus.EXPIRED){
             throw new ReservationExpired("réservation a Expired La réservation a expiré créer une nouvelle réservation");
         }
@@ -70,11 +68,9 @@ public class PaiementService {
         List<BilletResponse> billetResponses = new ArrayList<>();
         List<LigneReservation> lignes = reservation.getLines();
         for(LigneReservation ligne : lignes){
-            CategorieBillet categorie = categorieBilletRepository.findById(ligne.getCategorieBillet().getId())
-                    .orElseThrow(()-> new CategorieNotFound("categorie billet not found"));
             for (int i = 0 ; i < ligne.getQuantity() ; i++){
                 Billet billet = new Billet();
-                billet.setCode("Bil-"+UUID.randomUUID().toString());
+                billet.setCode("Bil-"+UUID.randomUUID());
                 billet.setIssueDate(Instant.now());
                 billet.setScanDate(Instant.now());
                 billet.setLineReservation(ligne);
@@ -87,13 +83,15 @@ public class PaiementService {
         return billetResponses;
     }
 
-    private Client getAuthenticatedClient(String email) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        if (!(user instanceof Client client)) {
-            throw new AccessDeniedException("Seul un client peut effectuer cette action");
+    public void checkEventAccess(Reservation reservation, Authentication authentication) {
+
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
+        boolean isOwner = reservation.getClient().getEmail().equals(authentication.getName());
+
+        if (!isAdmin && !isOwner) {
+            throw new AccessDeniedException("Vous n'avez pas accès à cet événement");
         }
-        return client;
     }
 
 

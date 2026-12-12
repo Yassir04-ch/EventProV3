@@ -11,6 +11,7 @@ import ma.eventpro.repository.EvenementRepostory;
 import ma.eventpro.repository.PromotionRepository;
 import ma.eventpro.repository.UserRepository;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -24,13 +25,11 @@ public class PromotionService {
     private final UserRepository userRepository;
 
     @Transactional
-    public PromotionResponse createPromotion(PromotionCreateRequest request , String email){
-        Organisateur organisateur = getAuthenticatedOrganisateur(email);
+    public PromotionResponse createPromotion(PromotionCreateRequest request , Authentication authentication){
         Evenement evenement = evenementRepostory.findById(request.getEvenementId())
                     .orElseThrow(() -> new EventNotFound("Evenement not found"));
-        if (!evenement.getOrganisateur().getId().equals(organisateur.getId())) {
-            throw new AccessDeniedException("Cette réservation ne vous appartient pas");
-        }
+        checkEventAccess(evenement ,authentication);
+
         if (request.getEndDate().isBefore(request.getStartDate())) {
             throw new ValidationException("date de fin doit étre après la date de début");
         }
@@ -73,13 +72,15 @@ public class PromotionService {
         return inPeriod && limitOk;
     }
 
-    private Organisateur getAuthenticatedOrganisateur(String email) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        if (!(user instanceof Organisateur organisateur)) {
-            throw new AccessDeniedException("Seul un organisateur peut effectuer cette action");
+    public void checkEventAccess(Evenement evenement, Authentication authentication) {
+
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
+        boolean isOwner = evenement.getOrganisateur().getEmail().equals(authentication.getName());
+
+        if (!isAdmin && !isOwner) {
+            throw new AccessDeniedException("Vous n'avez pas accès à cet événement");
         }
-        return organisateur;
     }
 
 }

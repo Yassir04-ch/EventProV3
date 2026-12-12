@@ -36,8 +36,8 @@ public class EventService {
     private final RemboursementService remboursementService;
 
     @Transactional
-    public EvenementResponse createEvent(EventCreateRequest request , String email){
-        Organisateur organisateur = getAuthenticatedOrganisateur(email);
+    public EvenementResponse createEvent(EventCreateRequest request , Authentication authentication){
+        Organisateur organisateur = getAuthenticatedOrganisateur(authentication.getName());
 
         validateDates(request);
         validateCategories(request.getCategories());
@@ -52,9 +52,8 @@ public class EventService {
     }
 
     @Transactional
-    public EvenementResponse publishEvent(long id , String email){
-        Evenement evenement = getEventAndCheckOwner(id, email);
-
+    public EvenementResponse publishEvent(long id , Authentication authentication){
+        Evenement evenement = getEventAndCheckOwnerOrAdmin(id, authentication);
         if (evenement.getStatus() != EventStatus.DRAFT) {
             throw new ConflictException("Seul un événement DRAFT peut étre publié");
         }
@@ -115,8 +114,8 @@ public class EventService {
     }
 
     @Transactional
-    public void annulerEvent(Long id , String email){
-        Evenement evenement = getEventAndCheckOwner(id, email);
+    public void annulerEvent(Long id , Authentication authentication){
+        Evenement evenement = getEventAndCheckOwnerOrAdmin(id, authentication);
         validateCancellation(evenement);
 
         List<Reservation> reservations = reservationRepository.findByEventIdAndStatus(evenement.getId() , ReservationStatus.CONFIRMED);
@@ -136,8 +135,8 @@ public class EventService {
     }
 
     @Transactional
-    public EvenementResponse updateEvent(Long id,String email , EventUpdateRequest request){
-        Evenement evenement = getEventAndCheckOwner(id, email);
+    public EvenementResponse updateEvent(Long id,Authentication authentication , EventUpdateRequest request){
+        Evenement evenement = getEventAndCheckOwnerOrAdmin(id, authentication);
         if (evenement.getStatus() != EventStatus.DRAFT) {
             throw new ValidationException("Seuls les événements en brouillon peuvent étre modifiés");
         }
@@ -156,11 +155,16 @@ public class EventService {
                 .orElseThrow(() -> new OrganisateurNotFound("Organisateur not found"));
     }
 
-    private Evenement getEventAndCheckOwner(Long id, String email) {
+    private Evenement getEventAndCheckOwnerOrAdmin(Long id, Authentication authentication) {
         Evenement evenement = evenementRepostory.findById(id)
                 .orElseThrow(() -> new EventNotFound("Evenement not found"));
-        if (!evenement.getOrganisateur().getEmail().equals(email)) {
-            throw new AccessDeniedException("Cet événement ne vous appartient pas");
+
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
+        boolean isOwner = evenement.getOrganisateur().getEmail().equals(authentication.getName());
+
+        if (!isAdmin && !isOwner) {
+            throw new AccessDeniedException("Vous n'avez pas accès à cet événement");
         }
         return evenement;
     }

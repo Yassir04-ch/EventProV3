@@ -23,7 +23,7 @@ public class CategorieBilletController {
 
     @PostMapping("/{eventId}")
     public ResponseEntity<CategorieBilletResponse> createCategorie(@PathVariable Long eventId , Authentication authentication,@RequestBody CategorieBilletRequest request){
-        CategorieBilletResponse response = categorieBilletService.addCategorie(eventId, authentication.getName(), request);
+        CategorieBilletResponse response = categorieBilletService.addCategorie(eventId, authentication, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
 
     }
@@ -31,7 +31,7 @@ public class CategorieBilletController {
     @PatchMapping("/{id}")
     public ResponseEntity<CategorieBilletResponse> updateCategorie(@PathVariable Long id, Authentication authentication,
                                                                    @Valid @RequestBody CategorieBilletUpdateRequest request) {
-        CategorieBilletResponse response = categorieBilletService.updateCategorie(id, authentication.getName(), request);
+        CategorieBilletResponse response = categorieBilletService.updateCategorie(id, authentication, request);
         return ResponseEntity.ok(response);
     }
 }

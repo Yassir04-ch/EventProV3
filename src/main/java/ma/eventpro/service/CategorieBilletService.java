@@ -18,6 +18,7 @@ import ma.eventpro.repository.CategorieBilletRepository;
 import ma.eventpro.repository.EvenementRepostory;
 import ma.eventpro.repository.OrganisateurRepository;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
 import java.util.UUID;
@@ -31,13 +32,11 @@ public class CategorieBilletService {
     private final OrganisateurRepository organisateurRepository;
 
     @Transactional
-    public CategorieBilletResponse addCategorie(Long eventId, String email, CategorieBilletRequest request) {
+    public CategorieBilletResponse addCategorie(Long eventId, Authentication authentication, CategorieBilletRequest request) {
         Evenement evenement = evenementRepostory.findById(eventId)
                 .orElseThrow(() -> new EventNotFound("evenemnet not found"));
-        Organisateur organisateur = getAuthenticatedOrganisateur(email);
-        if (!evenement.getOrganisateur().getId().equals(organisateur.getId())) {
-            throw new AccessDeniedException("Cet événement n'appartient pas à cet organisateur");
-        }
+        checkReservationAccess(evenement, authentication);
+
         if (evenement.getStatus() != EventStatus.DRAFT) {
             throw new ValidationException("Impossible d'ajouter une catégorie à cet événement");
         }
@@ -49,14 +48,12 @@ public class CategorieBilletService {
     }
 
     @Transactional
-    public CategorieBilletResponse updateCategorie(Long id , String email , CategorieBilletUpdateRequest request){
+    public CategorieBilletResponse updateCategorie(Long id , Authentication authentication , CategorieBilletUpdateRequest request){
         CategorieBillet categorie = categorieBilletRepository.findById(id)
                 .orElseThrow(() -> new CategorieBilletNotFound("Catégorie introuvable"));
-        Organisateur organisateur = getAuthenticatedOrganisateur(email);
         Evenement evenement = categorie.getEvenement();
-        if (!evenement.getOrganisateur().getId().equals(organisateur.getId())) {
-            throw new AccessDeniedException("Cette catégorie n'appartient pas à ce organisateur");
-        }
+        checkReservationAccess(evenement, authentication);
+
         if (evenement.getStatus() != EventStatus.DRAFT) {
             throw new ValidationException("impossible de modifier une catégorie d'un événement non brouillon");
         }
@@ -67,8 +64,15 @@ public class CategorieBilletService {
         return categorieBilletMapper.toResponse(categorie);
     }
 
-    private Organisateur getAuthenticatedOrganisateur(String email) {
-        return organisateurRepository.findByEmail(email)
-                .orElseThrow(() -> new OrganisateurNotFound("Organisateur not found"));
+    private void checkReservationAccess(Evenement evenement, Authentication authentication) {
+
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
+        boolean isOwner = evenement.getOrganisateur().getEmail().equals(authentication.getName());
+
+        if (!isAdmin && !isOwner) {
+            throw new AccessDeniedException("Vous n'avez pas accès à cette réservation");
+        }
     }
+
 }

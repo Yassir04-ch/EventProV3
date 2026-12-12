@@ -39,7 +39,7 @@ public class ReservationService {
         List<LigneReservationRequest> requestedLines = sortAndEviteDuplicate(request.getLinesreserv());
 
         Instant now = Instant.now();
-        String refecnece = "Res" + UUID.randomUUID().toString();
+        String refecnece = "Res" + UUID.randomUUID();
         Reservation reservation = new Reservation();
         reservation.setClient(client);
         reservation.setReference(refecnece);

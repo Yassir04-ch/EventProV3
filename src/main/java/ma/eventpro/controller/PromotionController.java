@@ -21,7 +21,7 @@ public class PromotionController {
 
     @PostMapping
     public ResponseEntity<PromotionResponse> create(@Valid @RequestBody PromotionCreateRequest request , Authentication authentication) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(promotionService.createPromotion(request , authentication.getName()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(promotionService.createPromotion(request , authentication));
     }
 
     @GetMapping("/{code}")

@@ -24,7 +24,7 @@ public class PaiementController {
 
     @PostMapping
     public ResponseEntity<PaiementResponse> createPaiement(@Valid @RequestBody PaiementCreateRequest request , Authentication authentication){
-        PaiementResponse response = paiementService.createPaiement(request , authentication.getName());
+        PaiementResponse response = paiementService.createPaiement(request , authentication);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 }
