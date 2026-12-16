@@ -17,10 +17,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
@@ -54,6 +57,8 @@ class RemboursementServiceTest {
     private Evenement evenement;
     private Billet billet;
     private UUID clientId;
+    private Authentication ownerAuth;
+    private Authentication otherAuth;
 
     @BeforeEach
     void setUp() {
@@ -62,6 +67,7 @@ class RemboursementServiceTest {
 
         client = new Client();
         client.setId(clientId);
+        client.setEmail("client@example.com");
 
         evenement = new Evenement();
         evenement.setId(10L);
@@ -94,6 +100,9 @@ class RemboursementServiceTest {
 
         billet = new Billet();
         billet.setStatus(BilletStatus.VALID);
+
+        ownerAuth = new UsernamePasswordAuthenticationToken("client@example.com", null, List.of(new SimpleGrantedAuthority("ROLE_CLIENT")));
+        otherAuth = new UsernamePasswordAuthenticationToken("other@example.com", null, List.of(new SimpleGrantedAuthority("ROLE_CLIENT")));
     }
 
     private RemboursementCreateRequest request() {
@@ -101,7 +110,6 @@ class RemboursementServiceTest {
         RemboursementCreateRequest request =
                 mock(RemboursementCreateRequest.class);
 
-        when(request.getClientId()).thenReturn(clientId);
         when(request.getPaiementId()).thenReturn(1L);
 
         return request;
@@ -129,7 +137,7 @@ class RemboursementServiceTest {
                 .thenReturn(response);
 
         RemboursementResponse result =
-                remboursementService.creatRemboursement(request);
+                remboursementService.creatRemboursement(request, ownerAuth);
 
         assertSame(response, result);
 
@@ -154,7 +162,7 @@ class RemboursementServiceTest {
                 .thenReturn(Optional.empty());
 
         assertThrows(PaiementNotFound.class,
-                () -> remboursementService.creatRemboursement(request));
+                () -> remboursementService.creatRemboursement(request, ownerAuth));
 
         verifyNoInteractions(remboursementMapper, billetRepository);
         verify(remboursementRepository, never()).save(any());
@@ -169,7 +177,7 @@ class RemboursementServiceTest {
                 .thenReturn(Optional.of(paiement));
 
         assertThrows(ValidationException.class,
-                () -> remboursementService.creatRemboursement(request()));
+                () -> remboursementService.creatRemboursement(request(), ownerAuth));
 
         verify(remboursementRepository, never()).save(any());
     }
@@ -184,7 +192,7 @@ class RemboursementServiceTest {
                 .thenReturn(true);
 
         assertThrows(ConflictException.class,
-                () -> remboursementService.creatRemboursement(request()));
+                () -> remboursementService.creatRemboursement(request(), ownerAuth));
 
         verify(billetRepository, never()).findByLineReservationIn(any());
         verify(remboursementRepository, never()).save(any());
@@ -202,7 +210,7 @@ class RemboursementServiceTest {
                 .thenReturn(false);
 
         assertThrows(ValidationException.class,
-                () -> remboursementService.creatRemboursement(request()));
+                () -> remboursementService.creatRemboursement(request(), ownerAuth));
 
         verify(billetRepository, never()).findByLineReservationIn(any());
         verify(remboursementRepository, never()).save(any());
@@ -211,23 +219,16 @@ class RemboursementServiceTest {
     @Test
     void createRemboursementWhenAnotherClient() {
 
-        UUID anotherClientId = UUID.randomUUID();
-
         when(paiementRepository.findById(1L))
                 .thenReturn(Optional.of(paiement));
 
-        when(remboursementRepository.existsByPaymentId(1L))
-                .thenReturn(false);
+        RemboursementCreateRequest request = request();
 
-        RemboursementCreateRequest request = mock(RemboursementCreateRequest.class);
-
-        when(request.getPaiementId()).thenReturn(1L);
-        when(request.getClientId()).thenReturn(anotherClientId);
-
-        assertThrows(ValidationException.class,
-                () -> remboursementService.creatRemboursement(request));
+        assertThrows(AccessDeniedException.class,
+                () -> remboursementService.creatRemboursement(request, otherAuth));
 
         verify(billetRepository, never()).findByLineReservationIn(any());
+        verify(remboursementRepository, never()).save(any());
     }
 
     @Test
@@ -242,7 +243,7 @@ class RemboursementServiceTest {
                 .thenReturn(false);
 
         assertThrows(ConflictException.class,
-                () -> remboursementService.creatRemboursement(request()));
+                () -> remboursementService.creatRemboursement(request(), ownerAuth));
 
         verify(billetRepository, never()).findByLineReservationIn(any());
     }
@@ -259,7 +260,7 @@ class RemboursementServiceTest {
                 .thenReturn(false);
 
         assertThrows(ValidationException.class,
-                () -> remboursementService.creatRemboursement(request()));
+                () -> remboursementService.creatRemboursement(request(), ownerAuth));
 
         verify(billetRepository, never()).findByLineReservationIn(any());
     }
@@ -279,7 +280,7 @@ class RemboursementServiceTest {
                 .thenReturn(List.of(billet));
 
         assertThrows(ValidationException.class,
-                () -> remboursementService.creatRemboursement(request()));
+                () -> remboursementService.creatRemboursement(request(), ownerAuth));
 
         verify(remboursementRepository, never()).save(any());
 
@@ -319,32 +320,6 @@ class RemboursementServiceTest {
 
         assertThrows(ConflictException.class,
                 () -> remboursementService.validePaiement(paiement));
-    }
-
-
-    @Test
-    void valideReservationSuccessfully() {
-
-        assertDoesNotThrow(() ->
-                remboursementService.valideReservation(reservation, clientId));
-    }
-
-    @Test
-    void valideReservationWhenAnotherClient() {
-
-        assertThrows(ValidationException.class,
-                () -> remboursementService.valideReservation(
-                        reservation, UUID.randomUUID()));
-    }
-
-    @Test
-    void valideReservationWhenNotConfirmed() {
-
-        reservation.setStatus(ReservationStatus.PENDING_PAYMENT);
-
-        assertThrows(ConflictException.class,
-                () -> remboursementService.valideReservation(
-                        reservation, clientId));
     }
 
 
@@ -486,6 +461,7 @@ class RemboursementServiceTest {
     void getByIdSuccessfully() {
 
         Remboursement remboursement = new Remboursement();
+        remboursement.setPayment(paiement);
 
         when(remboursementRepository.findById(1L))
                 .thenReturn(Optional.of(remboursement));
@@ -494,7 +470,7 @@ class RemboursementServiceTest {
                 .thenReturn(response);
 
         RemboursementResponse result =
-                remboursementService.getById(1L);
+                remboursementService.getById(1L, ownerAuth);
 
         assertSame(response, result);
 
@@ -509,7 +485,22 @@ class RemboursementServiceTest {
                 .thenReturn(Optional.empty());
 
         assertThrows(RemboursementNotFound.class,
-                () -> remboursementService.getById(99L));
+                () -> remboursementService.getById(99L, ownerAuth));
+
+        verifyNoInteractions(remboursementMapper);
+    }
+
+    @Test
+    void getByIdWhenAnotherClient() {
+
+        Remboursement remboursement = new Remboursement();
+        remboursement.setPayment(paiement);
+
+        when(remboursementRepository.findById(1L))
+                .thenReturn(Optional.of(remboursement));
+
+        assertThrows(AccessDeniedException.class,
+                () -> remboursementService.getById(1L, otherAuth));
 
         verifyNoInteractions(remboursementMapper);
     }

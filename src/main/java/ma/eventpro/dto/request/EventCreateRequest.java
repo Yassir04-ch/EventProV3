@@ -17,8 +17,6 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 public class EventCreateRequest {
-    @NotNull(message = "L'organisateur est obligatoire")
-    private UUID organisateurId;
 
     @NotBlank(message = "Le titre est obligatoire")
     @Size(max = 255)
