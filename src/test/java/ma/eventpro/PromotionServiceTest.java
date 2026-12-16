@@ -3,6 +3,7 @@ package ma.eventpro;
 import ma.eventpro.dto.request.PromotionCreateRequest;
 import ma.eventpro.dto.response.PromotionResponse;
 import ma.eventpro.entity.Evenement;
+import ma.eventpro.entity.Organisateur;
 import ma.eventpro.entity.Promotion;
 import ma.eventpro.entity.enums.DiscountType;
 import ma.eventpro.exception.ConflictException;
@@ -12,15 +13,21 @@ import ma.eventpro.exception.ValidationException;
 import ma.eventpro.mapper.PromotionMapper;
 import ma.eventpro.repository.EvenementRepostory;
 import ma.eventpro.repository.PromotionRepository;
+import ma.eventpro.repository.UserRepository;
 import ma.eventpro.service.PromotionService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -38,8 +45,34 @@ public class PromotionServiceTest {
     @Mock
     EvenementRepostory evenementRepostory;
 
+    @Mock
+    UserRepository userRepository;
+
     @InjectMocks
     PromotionService promotionService;
+
+    private static final String OWNER_EMAIL = "org@example.com";
+
+    private Authentication ownerAuth() {
+        return new UsernamePasswordAuthenticationToken(
+                OWNER_EMAIL, null,
+                List.of(new SimpleGrantedAuthority("ROLE_ORGANISATEUR")));
+    }
+
+    private Authentication authFor(String email) {
+        return new UsernamePasswordAuthenticationToken(
+                email, null,
+                List.of(new SimpleGrantedAuthority("ROLE_ORGANISATEUR")));
+    }
+
+    private Evenement ownedEvent(Long id) {
+        Organisateur organisateur = new Organisateur();
+        organisateur.setEmail(OWNER_EMAIL);
+        Evenement evenement = new Evenement();
+        evenement.setId(id);
+        evenement.setOrganisateur(organisateur);
+        return evenement;
+    }
 
     private PromotionCreateRequest request(String code, Long evenementId, LocalDateTime start, LocalDateTime end) {
         return PromotionCreateRequest.builder()
@@ -75,25 +108,28 @@ public class PromotionServiceTest {
     void createPromotionAvecEvenement() {
         PromotionCreateRequest req = validRequest("TEST10", 1L);
         Promotion promo = new Promotion();
-        Evenement evenement = new Evenement();
+        Evenement evenement = ownedEvent(1L);
         PromotionResponse response = new PromotionResponse();
 
+        when(evenementRepostory.findById(1L)).thenReturn(Optional.of(evenement));
         when(promotionRepository.existsByCode("TEST10")).thenReturn(false);
         when(promotionMapper.toEntity(req)).thenReturn(promo);
-        when(evenementRepostory.findById(1L)).thenReturn(Optional.of(evenement));
         when(promotionRepository.save(promo)).thenReturn(promo);
         when(promotionMapper.toResponse(promo)).thenReturn(response);
 
-        assertSame(response, promotionService.createPromotion(req));
+        assertSame(response, promotionService.createPromotion(req, ownerAuth()));
         assertSame(evenement, promo.getEvenement());
     }
 
     @Test
     void createPromotionConflictException() {
-        PromotionCreateRequest req = validRequest("TEST10", null);
+        PromotionCreateRequest req = validRequest("TEST10", 1L);
+        Evenement evenement = ownedEvent(1L);
+
+        when(evenementRepostory.findById(1L)).thenReturn(Optional.of(evenement));
         when(promotionRepository.existsByCode("TEST10")).thenReturn(true);
 
-        assertThrows(ConflictException.class, () -> promotionService.createPromotion(req));
+        assertThrows(ConflictException.class, () -> promotionService.createPromotion(req, ownerAuth()));
 
         verify(promotionRepository, never()).save(any());
     }
@@ -102,15 +138,26 @@ public class PromotionServiceTest {
     void createPromotionEventNotFound() {
         PromotionCreateRequest req = validRequest("TEST10", 99L);
 
-        when(promotionRepository.existsByCode("TEST10")).thenReturn(false);
-        when(promotionMapper.toEntity(req)).thenReturn(new Promotion());
         when(evenementRepostory.findById(99L)).thenReturn(Optional.empty());
 
-        assertThrows(EventNotFound.class, () -> promotionService.createPromotion(req));
+        assertThrows(EventNotFound.class, () -> promotionService.createPromotion(req, ownerAuth()));
 
         verify(promotionRepository, never()).save(any());
     }
 
+    @Test
+    void createPromotionAccessDeniedWhenNotOwner() {
+        PromotionCreateRequest req = validRequest("TEST10", 1L);
+        Evenement evenement = ownedEvent(1L);
+
+        when(evenementRepostory.findById(1L)).thenReturn(Optional.of(evenement));
+
+        assertThrows(AccessDeniedException.class,
+                () -> promotionService.createPromotion(req, authFor("other@example.com")));
+
+        verify(promotionRepository, never()).save(any());
+        verifyNoInteractions(promotionMapper);
+    }
 
     @Test
     void getByCode() {
