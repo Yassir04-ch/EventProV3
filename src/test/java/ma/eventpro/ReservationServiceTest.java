@@ -1,4 +1,3 @@
-
 package ma.eventpro;
 
 import ma.eventpro.dto.request.LigneReservationRequest;
@@ -19,6 +18,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -40,7 +43,7 @@ class ReservationServiceTest {
     private CategorieBilletRepository categorieBilletRepository;
 
     @Mock
-    private ClientRepository clientRepository;
+    private UserRepository userRepository;
 
     @Mock
     private PromotionService promotionService;
@@ -53,6 +56,7 @@ class ReservationServiceTest {
 
     private static final UUID CLIENT_ID = UUID.randomUUID();
     private static final Long EVENT_ID = 10L;
+    private static final String CLIENT_EMAIL = "client@example.com";
 
     private Client client;
     private Evenement evenement;
@@ -65,6 +69,7 @@ class ReservationServiceTest {
 
         client = new Client();
         client.setId(CLIENT_ID);
+        client.setEmail(CLIENT_EMAIL);
 
         evenement = new Evenement();
         evenement.setId(EVENT_ID);
@@ -109,6 +114,24 @@ class ReservationServiceTest {
         return request;
     }
 
+    private Authentication ownerAuthentication() {
+        return new UsernamePasswordAuthenticationToken(
+                CLIENT_EMAIL, null,
+                List.of(new SimpleGrantedAuthority("ROLE_CLIENT")));
+    }
+
+    private Authentication adminAuthentication() {
+        return new UsernamePasswordAuthenticationToken(
+                "admin@example.com", null,
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+    }
+
+    private Authentication otherClientAuthentication() {
+        return new UsernamePasswordAuthenticationToken(
+                "other@example.com", null,
+                List.of(new SimpleGrantedAuthority("ROLE_CLIENT")));
+    }
+
 
     @Test
     void createReservationSuccessfully() {
@@ -116,7 +139,7 @@ class ReservationServiceTest {
         ReservationCreateRequest request =
                 createRequest(List.of(lineRequest(1L, 2)), null);
 
-        when(clientRepository.findById(CLIENT_ID))
+        when(userRepository.findByEmail(CLIENT_EMAIL))
                 .thenReturn(Optional.of(client));
 
         when(categorieBilletRepository.findById(1L))
@@ -133,13 +156,13 @@ class ReservationServiceTest {
                 .thenReturn(response);
 
         ReservationResponse result =
-                reservationService.createReservation(request);
+                reservationService.createReservation(request, CLIENT_EMAIL);
 
         assertSame(response, result);
 
         assertEquals(2, categorie.getPlacesReservees());
 
-        verify(clientRepository).findById(CLIENT_ID);
+        verify(userRepository).findByEmail(CLIENT_EMAIL);
         verify(categorieBilletRepository).findById(1L);
         verify(reservationRepository).save(any(Reservation.class));
         verify(reservationMapper).toResponse(any(Reservation.class));
@@ -151,11 +174,13 @@ class ReservationServiceTest {
         ReservationCreateRequest request =
                 createRequest(List.of(lineRequest(1L, 2)), null);
 
-        when(clientRepository.findById(CLIENT_ID))
+        when(userRepository.findByEmail(CLIENT_EMAIL))
                 .thenReturn(Optional.empty());
 
-        assertThrows(ClientNotFound.class,
-                () -> reservationService.createReservation(request));
+        // getAuthenticatedClient() throws ResourceNotFoundException("User not found")
+        // when findByEmail returns empty.
+        assertThrows(ResourceNotFoundException.class,
+                () -> reservationService.createReservation(request, CLIENT_EMAIL));
 
         verifyNoInteractions(categorieBilletRepository);
         verify(reservationRepository, never()).save(any());
@@ -167,14 +192,14 @@ class ReservationServiceTest {
         ReservationCreateRequest request =
                 createRequest(List.of(lineRequest(1L, 2)), null);
 
-        when(clientRepository.findById(CLIENT_ID))
+        when(userRepository.findByEmail(CLIENT_EMAIL))
                 .thenReturn(Optional.of(client));
 
         when(categorieBilletRepository.findById(1L))
                 .thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class,
-                () -> reservationService.createReservation(request));
+                () -> reservationService.createReservation(request, CLIENT_EMAIL));
 
         verify(reservationRepository, never()).save(any());
     }
@@ -187,14 +212,14 @@ class ReservationServiceTest {
         ReservationCreateRequest request =
                 createRequest(List.of(lineRequest(1L, 2)), null);
 
-        when(clientRepository.findById(CLIENT_ID))
+        when(userRepository.findByEmail(CLIENT_EMAIL))
                 .thenReturn(Optional.of(client));
 
         when(categorieBilletRepository.findById(1L))
                 .thenReturn(Optional.of(categorie));
 
         assertThrows(ValidationException.class,
-                () -> reservationService.createReservation(request));
+                () -> reservationService.createReservation(request, CLIENT_EMAIL));
 
         verify(reservationRepository, never()).save(any());
     }
@@ -220,7 +245,7 @@ class ReservationServiceTest {
                 null
         );
 
-        when(clientRepository.findById(CLIENT_ID))
+        when(userRepository.findByEmail(CLIENT_EMAIL))
                 .thenReturn(Optional.of(client));
 
         when(categorieBilletRepository.findById(1L))
@@ -234,7 +259,7 @@ class ReservationServiceTest {
                 .thenReturn(Optional.of(anotherCategory));
 
         assertThrows(ValidationException.class,
-                () -> reservationService.createReservation(request));
+                () -> reservationService.createReservation(request, CLIENT_EMAIL));
 
         verify(reservationRepository, never()).save(any());
     }
@@ -248,14 +273,14 @@ class ReservationServiceTest {
         ReservationCreateRequest request =
                 createRequest(List.of(lineRequest(1L, 2)), null);
 
-        when(clientRepository.findById(CLIENT_ID))
+        when(userRepository.findByEmail(CLIENT_EMAIL))
                 .thenReturn(Optional.of(client));
 
         when(categorieBilletRepository.findById(1L))
                 .thenReturn(Optional.of(categorie));
 
         assertThrows(ConflictException.class,
-                () -> reservationService.createReservation(request));
+                () -> reservationService.createReservation(request, CLIENT_EMAIL));
 
         verify(ligneReservationRepository, never())
                 .sumQuantityByClientAndCategorie(any(), any());
@@ -269,7 +294,7 @@ class ReservationServiceTest {
         ReservationCreateRequest request =
                 createRequest(List.of(lineRequest(1L, 3)), null);
 
-        when(clientRepository.findById(CLIENT_ID))
+        when(userRepository.findByEmail(CLIENT_EMAIL))
                 .thenReturn(Optional.of(client));
 
         when(categorieBilletRepository.findById(1L))
@@ -280,7 +305,7 @@ class ReservationServiceTest {
                 .thenReturn(4L);
 
         assertThrows(ConflictException.class,
-                () -> reservationService.createReservation(request));
+                () -> reservationService.createReservation(request, CLIENT_EMAIL));
 
         verify(reservationRepository, never()).save(any());
     }
@@ -296,7 +321,7 @@ class ReservationServiceTest {
         promotion.setDiscountValue(new BigDecimal("10"));
         promotion.setUsageCount(0);
 
-        when(clientRepository.findById(CLIENT_ID))
+        when(userRepository.findByEmail(CLIENT_EMAIL))
                 .thenReturn(Optional.of(client));
 
         when(categorieBilletRepository.findById(1L))
@@ -316,7 +341,7 @@ class ReservationServiceTest {
                 .thenReturn(response);
 
         ReservationResponse result =
-                reservationService.createReservation(request);
+                reservationService.createReservation(request, CLIENT_EMAIL);
 
         assertSame(response, result);
 
@@ -500,7 +525,7 @@ class ReservationServiceTest {
                 .thenReturn(response);
 
         ReservationResponse result =
-                reservationService.cancelReservation(1L);
+                reservationService.cancelReservation(1L, ownerAuthentication());
 
         assertSame(response, result);
 
@@ -515,7 +540,7 @@ class ReservationServiceTest {
                 .thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class,
-                () -> reservationService.cancelReservation(99L));
+                () -> reservationService.cancelReservation(99L, ownerAuthentication()));
 
         verifyNoInteractions(reservationMapper);
     }
@@ -546,7 +571,7 @@ class ReservationServiceTest {
         when(reservationMapper.toResponse(reservation))
                 .thenReturn(response);
 
-        reservationService.cancelReservation(1L);
+        reservationService.cancelReservation(1L, ownerAuthentication());
 
         assertEquals(1, promotion.getUsageCount());
         assertEquals(0, categorie.getPlacesReservees());
@@ -570,7 +595,51 @@ class ReservationServiceTest {
                 .thenReturn(Optional.empty());
 
         assertThrows(CategorieNotFound.class,
-                () -> reservationService.cancelReservation(1L));
+                () -> reservationService.cancelReservation(1L, ownerAuthentication()));
+    }
+
+    @Test
+    void cancelReservationWhenAccessDenied() {
+
+        reservation.setLines(new ArrayList<>());
+
+        when(reservationRepository.findById(1L))
+                .thenReturn(Optional.of(reservation));
+
+        assertThrows(AccessDeniedException.class,
+                () -> reservationService.cancelReservation(1L, otherClientAuthentication()));
+
+        verifyNoInteractions(categorieBilletRepository, reservationMapper);
+    }
+
+    @Test
+    void cancelReservationAsAdminSuccessfully() {
+
+        reservation.setLines(new ArrayList<>());
+
+        LigneReservation line = new LigneReservation();
+        line.setQuantity(2);
+        line.setCategorieBillet(categorie);
+
+        reservation.getLines().add(line);
+
+        categorie.setPlacesReservees(2);
+
+        when(reservationRepository.findById(1L))
+                .thenReturn(Optional.of(reservation));
+
+        when(categorieBilletRepository.findById(1L))
+                .thenReturn(Optional.of(categorie));
+
+        when(reservationMapper.toResponse(reservation))
+                .thenReturn(response);
+
+        ReservationResponse result =
+                reservationService.cancelReservation(1L, adminAuthentication());
+
+        assertSame(response, result);
+        assertEquals(ReservationStatus.CANCELED, reservation.getStatus());
+        assertEquals(0, categorie.getPlacesReservees());
     }
 
 
@@ -583,7 +652,7 @@ class ReservationServiceTest {
         when(reservationMapper.toResponse(reservation))
                 .thenReturn(response);
 
-        ReservationResponse result = reservationService.getById(1L);
+        ReservationResponse result = reservationService.getById(1L, ownerAuthentication());
 
         assertSame(response, result);
     }
@@ -595,9 +664,35 @@ class ReservationServiceTest {
                 .thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class,
-                () -> reservationService.getById(99L));
+                () -> reservationService.getById(99L, ownerAuthentication()));
 
         verifyNoInteractions(reservationMapper);
+    }
+
+    @Test
+    void getByIdWhenAccessDenied() {
+
+        when(reservationRepository.findById(1L))
+                .thenReturn(Optional.of(reservation));
+
+        assertThrows(AccessDeniedException.class,
+                () -> reservationService.getById(1L, otherClientAuthentication()));
+
+        verifyNoInteractions(reservationMapper);
+    }
+
+    @Test
+    void getByIdAsAdminSuccessfully() {
+
+        when(reservationRepository.findById(1L))
+                .thenReturn(Optional.of(reservation));
+
+        when(reservationMapper.toResponse(reservation))
+                .thenReturn(response);
+
+        ReservationResponse result = reservationService.getById(1L, adminAuthentication());
+
+        assertSame(response, result);
     }
 
 
@@ -647,7 +742,10 @@ class ReservationServiceTest {
 
 
     @Test
-    void getByClientIdSuccessfully() {
+    void getMyReservationsSuccessfully() {
+
+        when(userRepository.findByEmail(CLIENT_EMAIL))
+                .thenReturn(Optional.of(client));
 
         when(reservationRepository.findByClientId(CLIENT_ID))
                 .thenReturn(List.of(reservation));
@@ -656,23 +754,38 @@ class ReservationServiceTest {
                 .thenReturn(response);
 
         List<ReservationResponse> result =
-                reservationService.getByClientId(CLIENT_ID);
+                reservationService.getMyReservations(CLIENT_EMAIL);
 
         assertEquals(1, result.size());
         assertSame(response, result.get(0));
     }
 
     @Test
-    void getByClientIdWhenEmpty() {
+    void getMyReservationsWhenEmpty() {
+
+        when(userRepository.findByEmail(CLIENT_EMAIL))
+                .thenReturn(Optional.of(client));
 
         when(reservationRepository.findByClientId(CLIENT_ID))
                 .thenReturn(Collections.emptyList());
 
         List<ReservationResponse> result =
-                reservationService.getByClientId(CLIENT_ID);
+                reservationService.getMyReservations(CLIENT_EMAIL);
 
         assertTrue(result.isEmpty());
 
         verifyNoInteractions(reservationMapper);
+    }
+
+    @Test
+    void getMyReservationsWhenUserNotFound() {
+
+        when(userRepository.findByEmail(CLIENT_EMAIL))
+                .thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> reservationService.getMyReservations(CLIENT_EMAIL));
+
+        verify(reservationRepository, never()).findByClientId(any());
     }
 }
