@@ -15,10 +15,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
@@ -52,6 +55,9 @@ class EventServiceTest {
     private Reservation reservation;
 
     private UUID organisateurId;
+    private Authentication ownerAuth;
+    private Authentication otherAuth;
+    private Authentication adminAuth;
 
     @BeforeEach
     void setUp() {
@@ -60,6 +66,7 @@ class EventServiceTest {
 
         organisateur = new Organisateur();
         organisateur.setId(organisateurId);
+        organisateur.setEmail("org@example.com");
 
         evenement = new Evenement();
         evenement.setId(1L);
@@ -79,6 +86,16 @@ class EventServiceTest {
 
         reservation = new Reservation();
         reservation.setStatus(ReservationStatus.CONFIRMED);
+
+        ownerAuth = new UsernamePasswordAuthenticationToken(
+                "org@example.com", null,
+                List.of(new SimpleGrantedAuthority("ROLE_ORGANISATEUR")));
+        otherAuth = new UsernamePasswordAuthenticationToken(
+                "other@example.com", null,
+                List.of(new SimpleGrantedAuthority("ROLE_ORGANISATEUR")));
+        adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin@example.com", null,
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
     }
 
     @Test
@@ -95,21 +112,20 @@ class EventServiceTest {
                 .quotaMaxParClient(5)
                 .build();
 
-        when(request.getOrganisateurId()).thenReturn(organisateurId);
         when(request.getStartDate()).thenReturn(start);
         when(request.getEndDate()).thenReturn(start.plus(2 , ChronoUnit.DAYS));
         when(request.getSalesOpeningDate()).thenReturn(null);
         when(request.getSalesClosingDate()).thenReturn(null);
         when(request.getCategories()).thenReturn(new ArrayList<>(List.of(categorie)));
 
-        when(organisateurRepository.findById(organisateurId))
+        when(organisateurRepository.findByEmail("org@example.com"))
                 .thenReturn(Optional.of(organisateur));
 
         when(evenementMapper.toEntity(request)).thenReturn(evenement);
         when(evenementRepostory.save(evenement)).thenReturn(evenement);
         when(evenementMapper.toResponse(evenement)).thenReturn(response);
 
-        EvenementResponse result = eventService.createEvent(request);
+        EvenementResponse result = eventService.createEvent(request, ownerAuth);
 
         assertSame(response, result);
         assertSame(organisateur, evenement.getOrganisateur());
@@ -124,13 +140,11 @@ class EventServiceTest {
 
         EventCreateRequest request = mock(EventCreateRequest.class);
 
-        when(request.getOrganisateurId()).thenReturn(organisateurId);
-
-        when(organisateurRepository.findById(organisateurId))
+        when(organisateurRepository.findByEmail("org@example.com"))
                 .thenReturn(Optional.empty());
 
         assertThrows(OrganisateurNotFound.class,
-                () -> eventService.createEvent(request));
+                () -> eventService.createEvent(request, ownerAuth));
 
         verify(evenementRepostory, never()).save(any());
         verifyNoInteractions(evenementMapper);
@@ -141,14 +155,13 @@ class EventServiceTest {
 
         EventCreateRequest request = mock(EventCreateRequest.class);
 
-        when(request.getOrganisateurId()).thenReturn(organisateurId);
-        when(organisateurRepository.findById(organisateurId))
+        when(organisateurRepository.findByEmail("org@example.com"))
                 .thenReturn(Optional.of(organisateur));
 
         when(request.getStartDate()).thenReturn(Instant.now().minus(1 , ChronoUnit.DAYS));
 
         assertThrows(ValidationException.class,
-                () -> eventService.createEvent(request));
+                () -> eventService.createEvent(request, ownerAuth));
 
         verify(evenementMapper, never()).toEntity(any());
     }
@@ -160,15 +173,14 @@ class EventServiceTest {
 
         Instant start = Instant.now().plus(10 , ChronoUnit.DAYS);
 
-        when(request.getOrganisateurId()).thenReturn(organisateurId);
-        when(organisateurRepository.findById(organisateurId))
+        when(organisateurRepository.findByEmail("org@example.com"))
                 .thenReturn(Optional.of(organisateur));
 
         when(request.getStartDate()).thenReturn(start);
         when(request.getEndDate()).thenReturn(start.minus(1 , ChronoUnit.DAYS));
 
         assertThrows(ValidationException.class,
-                () -> eventService.createEvent(request));
+                () -> eventService.createEvent(request, ownerAuth));
     }
 
     @Test
@@ -178,8 +190,7 @@ class EventServiceTest {
 
         Instant start = Instant.now().plus(10 , ChronoUnit.DAYS);
 
-        when(request.getOrganisateurId()).thenReturn(organisateurId);
-        when(organisateurRepository.findById(organisateurId))
+        when(organisateurRepository.findByEmail("org@example.com"))
                 .thenReturn(Optional.of(organisateur));
 
         when(request.getStartDate()).thenReturn(start);
@@ -188,7 +199,7 @@ class EventServiceTest {
         when(request.getSalesClosingDate()).thenReturn(start.minus(6 , ChronoUnit.DAYS));
 
         assertThrows(ValidationException.class,
-                () -> eventService.createEvent(request));
+                () -> eventService.createEvent(request, ownerAuth));
     }
 
     @Test
@@ -198,8 +209,7 @@ class EventServiceTest {
 
         Instant start = Instant.now().plus(10 , ChronoUnit.DAYS);
 
-        when(request.getOrganisateurId()).thenReturn(organisateurId);
-        when(organisateurRepository.findById(organisateurId))
+        when(organisateurRepository.findByEmail("org@example.com"))
                 .thenReturn(Optional.of(organisateur));
 
         when(request.getStartDate()).thenReturn(start);
@@ -208,7 +218,7 @@ class EventServiceTest {
         when(request.getSalesClosingDate()).thenReturn(start.plus(1 , ChronoUnit.DAYS));
 
         assertThrows(ValidationException.class,
-                () -> eventService.createEvent(request));
+                () -> eventService.createEvent(request, ownerAuth));
     }
 
     @Test
@@ -226,8 +236,7 @@ class EventServiceTest {
                 .name(" STANDARD ")
                 .build();
 
-        when(request.getOrganisateurId()).thenReturn(organisateurId);
-        when(organisateurRepository.findById(organisateurId))
+        when(organisateurRepository.findByEmail("org@example.com"))
                 .thenReturn(Optional.of(organisateur));
 
         when(request.getStartDate()).thenReturn(start);
@@ -237,7 +246,7 @@ class EventServiceTest {
         when(request.getCategories()).thenReturn(List.of(first, second));
 
         assertThrows(ConflictException.class,
-                () -> eventService.createEvent(request));
+                () -> eventService.createEvent(request, ownerAuth));
 
         verify(evenementMapper, never()).toEntity(any());
     }
@@ -252,7 +261,7 @@ class EventServiceTest {
         when(evenementMapper.toResponse(evenement))
                 .thenReturn(response);
 
-        EvenementResponse result = eventService.publishEvent(1L);
+        EvenementResponse result = eventService.publishEvent(1L, ownerAuth);
 
         assertSame(response, result);
         assertEquals(EventStatus.PUBLISHED, evenement.getStatus());
@@ -267,7 +276,7 @@ class EventServiceTest {
                 .thenReturn(Optional.empty());
 
         assertThrows(EventNotFound.class,
-                () -> eventService.publishEvent(99L));
+                () -> eventService.publishEvent(99L, ownerAuth));
 
         verifyNoInteractions(evenementMapper);
     }
@@ -281,7 +290,7 @@ class EventServiceTest {
                 .thenReturn(Optional.of(evenement));
 
         assertThrows(ConflictException.class,
-                () -> eventService.publishEvent(1L));
+                () -> eventService.publishEvent(1L, ownerAuth));
 
         verify(evenementMapper, never()).toResponse(any());
     }
@@ -295,12 +304,23 @@ class EventServiceTest {
                 .thenReturn(Optional.of(evenement));
 
         assertThrows(ConflictException.class,
-                () -> eventService.publishEvent(1L));
+                () -> eventService.publishEvent(1L, ownerAuth));
     }
 
+    @Test
+    void publishEventWhenNotOwnerThrowsAccessDenied() {
+
+        when(evenementRepostory.findById(1L))
+                .thenReturn(Optional.of(evenement));
+
+        assertThrows(AccessDeniedException.class,
+                () -> eventService.publishEvent(1L, otherAuth));
+
+        verify(evenementMapper, never()).toResponse(any());
+    }
 
     @Test
-    void cancelEventSuccessfully() {
+    void publishEventWhenAdminCanPublish() {
 
         when(evenementRepostory.findById(1L))
                 .thenReturn(Optional.of(evenement));
@@ -308,44 +328,10 @@ class EventServiceTest {
         when(evenementMapper.toResponse(evenement))
                 .thenReturn(response);
 
-        EvenementResponse result = eventService.cancelEvent(1L);
+        EvenementResponse result = eventService.publishEvent(1L, adminAuth);
 
         assertSame(response, result);
-        assertEquals(EventStatus.CANCELED, evenement.getStatus());
-    }
-
-    @Test
-    void cancelEventWhenEventNotFound() {
-
-        when(evenementRepostory.findById(99L))
-                .thenReturn(Optional.empty());
-
-        assertThrows(EventNotFound.class,
-                () -> eventService.cancelEvent(99L));
-    }
-
-    @Test
-    void cancelEventWhenAlreadyCanceled() {
-
-        evenement.setStatus(EventStatus.CANCELED);
-
-        when(evenementRepostory.findById(1L))
-                .thenReturn(Optional.of(evenement));
-
-        assertThrows(ConflictException.class,
-                () -> eventService.cancelEvent(1L));
-    }
-
-    @Test
-    void cancelEventWhenCompleted() {
-
-        evenement.setStatus(EventStatus.COMPLETED);
-
-        when(evenementRepostory.findById(1L))
-                .thenReturn(Optional.of(evenement));
-
-        assertThrows(ConflictException.class,
-                () -> eventService.cancelEvent(1L));
+        assertEquals(EventStatus.PUBLISHED, evenement.getStatus());
     }
 
 
@@ -412,7 +398,7 @@ class EventServiceTest {
                 1L, ReservationStatus.CONFIRMED))
                 .thenReturn(List.of(reservation));
 
-        eventService.annulerEvent(1L, organisateurId);
+        eventService.annulerEvent(1L, ownerAuth);
 
         assertEquals(EventStatus.CANCELED, evenement.getStatus());
 
@@ -425,8 +411,8 @@ class EventServiceTest {
         when(evenementRepostory.findById(1L))
                 .thenReturn(Optional.of(evenement));
 
-        assertThrows(ValidationException.class,
-                () -> eventService.annulerEvent(1L, UUID.randomUUID()));
+        assertThrows(AccessDeniedException.class,
+                () -> eventService.annulerEvent(1L, otherAuth));
 
         verifyNoInteractions(reservationRepository, remboursementService);
     }
@@ -439,8 +425,8 @@ class EventServiceTest {
         when(evenementRepostory.findById(1L))
                 .thenReturn(Optional.of(evenement));
 
-        assertThrows(ValidationException.class,
-                () -> eventService.annulerEvent(1L, organisateurId));
+        assertThrows(ConflictException.class,
+                () -> eventService.annulerEvent(1L, ownerAuth));
     }
 
     @Test
@@ -451,8 +437,8 @@ class EventServiceTest {
         when(evenementRepostory.findById(1L))
                 .thenReturn(Optional.of(evenement));
 
-        assertThrows(ValidationException.class,
-                () -> eventService.annulerEvent(1L, organisateurId));
+        assertThrows(ConflictException.class,
+                () -> eventService.annulerEvent(1L, ownerAuth));
     }
 
     @Test
@@ -462,7 +448,7 @@ class EventServiceTest {
                 .thenReturn(Optional.empty());
 
         assertThrows(EventNotFound.class,
-                () -> eventService.annulerEvent(99L, organisateurId));
+                () -> eventService.annulerEvent(99L, ownerAuth));
     }
 
     @Test
@@ -475,7 +461,7 @@ class EventServiceTest {
                 1L, ReservationStatus.CONFIRMED))
                 .thenReturn(Collections.emptyList());
 
-        eventService.annulerEvent(1L, organisateurId);
+        eventService.annulerEvent(1L, ownerAuth);
 
         assertEquals(EventStatus.CANCELED, evenement.getStatus());
 
@@ -495,7 +481,7 @@ class EventServiceTest {
                 .thenReturn(response);
 
         EvenementResponse result =
-                eventService.updateEvent(1L, organisateurId, request);
+                eventService.updateEvent(1L, ownerAuth, request);
 
         assertSame(response, result);
 
@@ -511,7 +497,7 @@ class EventServiceTest {
                 .thenReturn(Optional.empty());
 
         assertThrows(EventNotFound.class,
-                () -> eventService.updateEvent(99L, organisateurId, request));
+                () -> eventService.updateEvent(99L, ownerAuth, request));
 
         verify(evenementMapper, never()).updateEntity(any(), any());
     }
@@ -524,8 +510,8 @@ class EventServiceTest {
         when(evenementRepostory.findById(1L))
                 .thenReturn(Optional.of(evenement));
 
-        assertThrows(ValidationException.class,
-                () -> eventService.updateEvent(1L, UUID.randomUUID(), request));
+        assertThrows(AccessDeniedException.class,
+                () -> eventService.updateEvent(1L, otherAuth, request));
 
         verify(evenementMapper, never()).updateEntity(any(), any());
     }
@@ -541,7 +527,7 @@ class EventServiceTest {
                 .thenReturn(Optional.of(evenement));
 
         assertThrows(ValidationException.class,
-                () -> eventService.updateEvent(1L, organisateurId, request));
+                () -> eventService.updateEvent(1L, ownerAuth, request));
 
         verify(evenementMapper, never()).updateEntity(any(), any());
     }
@@ -550,6 +536,9 @@ class EventServiceTest {
     @Test
     void getMyEvent() {
 
+        when(organisateurRepository.findByEmail("org@example.com"))
+                .thenReturn(Optional.of(organisateur));
+
         when(evenementRepostory.findByOrganisateurId(organisateurId))
                 .thenReturn(List.of(evenement));
 
@@ -557,7 +546,7 @@ class EventServiceTest {
                 .thenReturn(response);
 
         List<EvenementResponse> result =
-                eventService.getMyEvent(organisateurId);
+                eventService.getMyEvent("org@example.com");
 
         assertEquals(1, result.size());
         assertSame(response, result.get(0));
@@ -566,13 +555,28 @@ class EventServiceTest {
     @Test
     void getMyEventWhenEmpty() {
 
+        when(organisateurRepository.findByEmail("org@example.com"))
+                .thenReturn(Optional.of(organisateur));
+
         when(evenementRepostory.findByOrganisateurId(organisateurId))
                 .thenReturn(Collections.emptyList());
 
         List<EvenementResponse> result =
-                eventService.getMyEvent(organisateurId);
+                eventService.getMyEvent("org@example.com");
 
         assertTrue(result.isEmpty());
+        verifyNoInteractions(evenementMapper);
+    }
+
+    @Test
+    void getMyEventWhenOrganisateurNotFound() {
+
+        when(organisateurRepository.findByEmail("org@example.com"))
+                .thenReturn(Optional.empty());
+
+        assertThrows(OrganisateurNotFound.class,
+                () -> eventService.getMyEvent("org@example.com"));
+
         verifyNoInteractions(evenementMapper);
     }
 }
