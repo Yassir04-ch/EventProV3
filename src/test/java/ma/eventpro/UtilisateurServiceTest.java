@@ -16,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.UUID;
 
@@ -29,6 +30,8 @@ public class UtilisateurServiceTest {
     private UserRepository userRepository;
     @Mock
     private UtilisateurMapper utilisateurMapper;
+    @Mock
+    private PasswordEncoder passwordEncoder;
 
     @InjectMocks
     private UtilisateurService utilisateurService;
@@ -59,6 +62,7 @@ public class UtilisateurServiceTest {
                 .build();
 
         when(userRepository.existsByEmail("yassir@gmail.com")).thenReturn(false);
+        when(passwordEncoder.encode(any())).thenReturn("hashedPassword");
         when(utilisateurMapper.toEntity(request)).thenReturn(client);
         when(userRepository.save(client)).thenReturn(saved);
         when(utilisateurMapper.toClientResponse(saved)).thenReturn(response);
@@ -112,6 +116,7 @@ public class UtilisateurServiceTest {
                 .build();
 
         when(userRepository.existsByEmail("yassir@gmail.com")).thenReturn(false);
+        when(passwordEncoder.encode(any())).thenReturn("hashedPassword");
         when(utilisateurMapper.toEntity(request)).thenReturn(organisateur);
         when(userRepository.save(organisateur)).thenReturn(saved);
         when(utilisateurMapper.toOrganisateurResponse(saved)).thenReturn(response);
@@ -161,6 +166,7 @@ public class UtilisateurServiceTest {
                 .build();
 
         when(userRepository.existsByEmail("yassir@gmail.com")).thenReturn(false);
+        when(passwordEncoder.encode(any())).thenReturn("hashedPassword");
         when(utilisateurMapper.toEntity(request)).thenReturn(administrateur);
         when(userRepository.save(administrateur)).thenReturn(saved);
         when(utilisateurMapper.toAdministrateurResponce(saved)).thenReturn(response);
