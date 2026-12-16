@@ -1,14 +1,10 @@
-
 package ma.eventpro;
 
 import ma.eventpro.dto.request.PaiementCreateRequest;
 import ma.eventpro.dto.response.BilletResponse;
 import ma.eventpro.dto.response.PaiementResponse;
 import ma.eventpro.entity.*;
-import ma.eventpro.entity.enums.BilletStatus;
-import ma.eventpro.entity.enums.PaymentStatus;
 import ma.eventpro.entity.enums.ReservationStatus;
-import ma.eventpro.exception.CategorieNotFound;
 import ma.eventpro.exception.ConflictException;
 import ma.eventpro.exception.ReservationExpired;
 import ma.eventpro.exception.ReservationNotFound;
@@ -16,9 +12,9 @@ import ma.eventpro.exception.ValidationException;
 import ma.eventpro.mapper.BilletMapper;
 import ma.eventpro.mapper.PaiementMapper;
 import ma.eventpro.repository.BilletRepository;
-import ma.eventpro.repository.CategorieBilletRepository;
 import ma.eventpro.repository.PaiementRepository;
 import ma.eventpro.repository.ReservationRepository;
+import ma.eventpro.repository.UserRepository;
 import ma.eventpro.service.PaiementService;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +24,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -51,13 +51,13 @@ class PaiementServiceTest {
     private BilletRepository billetRepository;
 
     @Mock
-    private CategorieBilletRepository categorieBilletRepository;
-
-    @Mock
     private PaiementMapper paiementMapper;
 
     @Mock
     private BilletMapper billetMapper;
+
+    @Mock
+    private UserRepository userRepository;
 
     @Mock
     private PaiementCreateRequest request;
@@ -66,15 +66,21 @@ class PaiementServiceTest {
     private PaiementService paiementService;
 
     private Reservation reservation;
+    private Client client;
     private CategorieBillet categorie;
     private LigneReservation ligne;
     private PaiementResponse paiementResponse;
     private BilletResponse billetResponse;
+    private Authentication ownerAuth;
 
     @BeforeEach
     void setUp() {
 
+        client = new Client();
+        client.setEmail("client@example.com");
+
         reservation = new Reservation();
+        reservation.setClient(client);
         reservation.setTotalAmount(new BigDecimal("200.00"));
         reservation.setStatus(ReservationStatus.PENDING_PAYMENT);
         reservation.setLines(new ArrayList<>());
@@ -89,6 +95,10 @@ class PaiementServiceTest {
 
         paiementResponse = new PaiementResponse();
         billetResponse = new BilletResponse();
+
+        ownerAuth = new UsernamePasswordAuthenticationToken(
+                "client@example.com", null,
+                List.of(new SimpleGrantedAuthority("ROLE_CLIENT")));
     }
 
     @Test
@@ -104,9 +114,6 @@ class PaiementServiceTest {
         when(reservationRepository.findById(reservationId))
                 .thenReturn(Optional.of(reservation));
 
-        when(categorieBilletRepository.findById(1L))
-                .thenReturn(Optional.of(categorie));
-
         when(billetRepository.save(any(Billet.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -119,7 +126,7 @@ class PaiementServiceTest {
         when(paiementMapper.toResponse(any(Paiement.class)))
                 .thenReturn(paiementResponse);
 
-        PaiementResponse result = paiementService.createPaiement(request);
+        PaiementResponse result = paiementService.createPaiement(request, ownerAuth);
 
         assertNotNull(result);
         assertSame(paiementResponse, result);
@@ -130,7 +137,6 @@ class PaiementServiceTest {
         assertEquals(2, result.getBillets().size());
 
         verify(reservationRepository).findById(reservationId);
-        verify(categorieBilletRepository).findById(1L);
         verify(billetRepository, times(2)).save(any(Billet.class));
         verify(paiementRepository).save(any(Paiement.class));
         verify(paiementMapper).toResponse(any(Paiement.class));
@@ -148,11 +154,34 @@ class PaiementServiceTest {
 
         assertThrows(
                 ReservationNotFound.class,
-                () -> paiementService.createPaiement(request)
+                () -> paiementService.createPaiement(request, ownerAuth)
         );
 
         verify(reservationRepository).findById(reservationId);
         verify(paiementRepository, never()).save(any(Paiement.class));
+    }
+
+    @Test
+    void createPaiementWhenAccessDenied() {
+
+        Long reservationId = 1L;
+
+        Authentication otherAuth = new UsernamePasswordAuthenticationToken(
+                "autre@example.com", null,
+                List.of(new SimpleGrantedAuthority("ROLE_CLIENT")));
+
+        when(request.getReservationId()).thenReturn(reservationId);
+
+        when(reservationRepository.findById(reservationId))
+                .thenReturn(Optional.of(reservation));
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> paiementService.createPaiement(request, otherAuth)
+        );
+
+        verify(paiementRepository, never()).save(any(Paiement.class));
+        verify(billetRepository, never()).save(any(Billet.class));
     }
 
     @Test
@@ -169,7 +198,7 @@ class PaiementServiceTest {
 
         assertThrows(
                 ReservationExpired.class,
-                () -> paiementService.createPaiement(request)
+                () -> paiementService.createPaiement(request, ownerAuth)
         );
 
         verify(paiementRepository, never()).save(any(Paiement.class));
@@ -189,7 +218,7 @@ class PaiementServiceTest {
 
         assertThrows(
                 ConflictException.class,
-                () -> paiementService.createPaiement(request)
+                () -> paiementService.createPaiement(request, ownerAuth)
         );
 
         verify(paiementRepository, never()).save(any(Paiement.class));
@@ -208,7 +237,7 @@ class PaiementServiceTest {
 
         assertThrows(
                 ValidationException.class,
-                () -> paiementService.createPaiement(request)
+                () -> paiementService.createPaiement(request, ownerAuth)
         );
 
         assertEquals(ReservationStatus.PENDING_PAYMENT, reservation.getStatus());
@@ -223,9 +252,6 @@ class PaiementServiceTest {
         ligne.setQuantity(2);
         reservation.setLines(List.of(ligne));
 
-        when(categorieBilletRepository.findById(1L))
-                .thenReturn(Optional.of(categorie));
-
         when(billetRepository.save(any(Billet.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -237,26 +263,8 @@ class PaiementServiceTest {
         assertNotNull(result);
         assertEquals(2, result.size());
 
-        verify(categorieBilletRepository).findById(1L);
         verify(billetRepository, times(2)).save(any(Billet.class));
         verify(billetMapper, times(2)).toResponse(any(Billet.class));
-    }
-
-    @Test
-    void addBilletsWhenCategorieNotFound() {
-
-        reservation.setLines(List.of(ligne));
-
-        when(categorieBilletRepository.findById(1L))
-                .thenReturn(Optional.empty());
-
-        assertThrows(
-                CategorieNotFound.class,
-                () -> paiementService.addBillets(reservation)
-        );
-
-        verify(categorieBilletRepository).findById(1L);
-        verify(billetRepository, never()).save(any(Billet.class));
     }
 
     @Test
@@ -265,15 +273,11 @@ class PaiementServiceTest {
         ligne.setQuantity(0);
         reservation.setLines(List.of(ligne));
 
-        when(categorieBilletRepository.findById(1L))
-                .thenReturn(Optional.of(categorie));
-
         List<BilletResponse> result = paiementService.addBillets(reservation);
 
         assertNotNull(result);
         assertTrue(result.isEmpty());
 
-        verify(categorieBilletRepository).findById(1L);
         verify(billetRepository, never()).save(any(Billet.class));
         verify(billetMapper, never()).toResponse(any(Billet.class));
     }
@@ -288,7 +292,6 @@ class PaiementServiceTest {
         assertNotNull(result);
         assertTrue(result.isEmpty());
 
-        verifyNoInteractions(categorieBilletRepository);
         verifyNoInteractions(billetRepository);
         verifyNoInteractions(billetMapper);
     }
