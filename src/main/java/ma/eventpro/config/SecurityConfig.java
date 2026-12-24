@@ -1,6 +1,5 @@
 package ma.eventpro.config;
 
-import ma.eventpro.security.JwtAuthenticationFilter;
 import ma.eventpro.security.RestAccessDeniedHandler;
 import ma.eventpro.security.RestAuthenticationEntryPoint;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -10,6 +9,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -25,12 +25,13 @@ import java.util.List;
 
 @Configuration
 @EnableWebSecurity
-@EnableConfigurationProperties(SecurityProperties.class)
+@EnableMethodSecurity
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http , RestAccessDeniedHandler restAccessDeniedHandler ,
-                                                   RestAuthenticationEntryPoint restAuthenticationEntryPoint , JwtAuthenticationFilter jwtAuthenticationFilter) throws Exception{
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, RestAccessDeniedHandler restAccessDeniedHandler,
+                    RestAuthenticationEntryPoint restAuthenticationEntryPoint, KeycloakJwtAuthenticationConverter jwtAuthenticationConverter) throws Exception
+    {
         return http
                 .csrf(csrf -> csrf.disable())
                 .cors(Customizer.withDefaults())
@@ -50,12 +51,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/reservations/*").hasAnyRole("CLIENT", "ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/reservations").hasAnyRole("CLIENT", "ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/reservations/*").hasAnyRole("CLIENT", "ADMIN")
-                .requestMatchers(HttpMethod.GET,"/api/auth/me").authenticated()
                 .requestMatchers("/api/admin/dashboard").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
-                .requestMatchers("/api/auth/refresh").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/logout").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/users/clients", "/api/users/organisateurs").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/users/admins", "/api/users/agents").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/categories/*").hasAnyRole("ADMIN", "ORGANISATEUR")
@@ -65,7 +62,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/remboursements").hasAnyRole("ADMIN", "CLIENT")
                 .requestMatchers(HttpMethod.GET, "/api/remboursements/*").hasAnyRole("ADMIN", "CLIENT")
                 .anyRequest().authenticated())
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))
                 .build();
     }
 
