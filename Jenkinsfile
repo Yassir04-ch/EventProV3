@@ -89,15 +89,15 @@ pipeline {
                 sh '''
                     echo "Pulling latest EventPro image..."
 
-                    docker compose -p eventpro -f docker-compose.yml pull app
+                    docker compose -p eventpro -f docker-docker-compose.keycloak.yml pull app
 
                     echo "Deploying EventPro..."
 
-                    docker compose -p eventpro -f docker-compose.yml up -d app
+                    docker compose -p eventpro -f docker-docker-compose.keycloak.yml up -d app
 
                     echo "Checking deployment status..."
 
-                    docker compose -p eventpro -f docker-compose.yml ps app
+                    docker compose -p eventpro -f docker-docker-compose.keycloak.yml ps app
                 '''
             }
         }

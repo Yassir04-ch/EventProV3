@@ -75,7 +75,7 @@ services:
     group_add:
       - "0"
     ports:
-      - "8080:8080"
+      - "8084:8080"
       - "50000:50000"
     volumes:
       - jenkins_home:/var/jenkins_home

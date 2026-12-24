@@ -1,0 +1,257 @@
+{
+  "accessTokenLifespan": 900,
+  "accessTokenLifespanForImplicitFlow": 900,
+  "bruteForceProtected": true,
+  "clients": [
+    {
+      "attributes": {
+        "access.token.lifespan": "900"
+      },
+      "authorizationServicesEnabled": false,
+      "clientId": "eventpro-api",
+      "description": "Backend Spring Boot : OAuth2 Resource Server, il vérifie les JWT (signature RS256 via JWKS, iss, aud = eventpro-api, exp) et applique RBAC + anti-IDOR. Il ne gère plus les mots de passe.",
+      "directAccessGrantsEnabled": false,
+      "enabled": true,
+      "frontchannelLogout": true,
+      "name": "EventPro API (Resource Server)",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "eventpro-api-secret-A-CHANGER",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false
+    },
+    {
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "clientId": "eventpro-postman",
+      "description": "Client public pour les tests Postman : Authorization Code + PKCE S256, Implicit Flow désactivé. Direct Access Grant activé temporairement en dev pour certains tests, à désactiver en production.",
+      "directAccessGrantsEnabled": true,
+      "enabled": true,
+      "frontchannelLogout": true,
+      "implicitFlowEnabled": false,
+      "name": "EventPro Postman (tests)",
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "included.client.audience": "eventpro-api"
+          },
+          "consentRequired": false,
+          "name": "audience-eventpro-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper"
+        }
+      ],
+      "publicClient": true,
+      "redirectUris": [
+        "https://oauth.pstmn.io/v1/callback"
+      ],
+      "serviceAccountsEnabled": false,
+      "standardFlowEnabled": true,
+      "webOrigins": [
+        "https://oauth.pstmn.io"
+      ]
+    }
+  ],
+  "defaultGroups": [
+    "/clients"
+  ],
+  "displayName": "EventPro",
+  "duplicateEmailsAllowed": false,
+  "editUsernameAllowed": false,
+  "enabled": true,
+  "failureFactor": 5,
+  "groups": [
+    {
+      "name": "admins",
+      "path": "/admins",
+      "realmRoles": [
+        "ADMIN"
+      ]
+    },
+    {
+      "name": "organisateurs",
+      "path": "/organisateurs",
+      "realmRoles": [
+        "ORGANISATEUR"
+      ]
+    },
+    {
+      "name": "agents-controle",
+      "path": "/agents-controle",
+      "realmRoles": [
+        "AGENT"
+      ]
+    },
+    {
+      "name": "clients",
+      "path": "/clients",
+      "realmRoles": [
+        "CLIENT"
+      ]
+    }
+  ],
+  "loginWithEmailAllowed": true,
+  "maxDeltaTimeSeconds": 43200,
+  "maxFailureWaitSeconds": 900,
+  "minimumQuickLoginWaitSeconds": 60,
+  "passwordPolicy": "length(8) and upperCase(1) and digits(1)",
+  "permanentLockout": false,
+  "quickLoginCheckMilliSeconds": 1000,
+  "realm": "eventpro-realm",
+  "refreshTokenMaxReuse": 0,
+  "registrationAllowed": true,
+  "resetPasswordAllowed": true,
+  "revokeRefreshToken": true,
+  "roles": {
+    "client": {
+      "eventpro-api": [
+        {
+          "description": "Exemple de client role : valable uniquement pour le client eventpro-api, contrairement aux realm roles qui sont globaux au Realm",
+          "name": "events:manage"
+        }
+      ]
+    },
+    "realm": [
+      {
+        "description": "Administration globale, accès transversal",
+        "name": "ADMIN"
+      },
+      {
+        "description": "Gère ses propres événements, promotions et statistiques",
+        "name": "ORGANISATEUR"
+      },
+      {
+        "description": "Contrôle et validation des billets (check-in)",
+        "name": "AGENT"
+      },
+      {
+        "description": "Catalogue, réservations, paiements et billets",
+        "name": "CLIENT"
+      }
+    ]
+  },
+  "sslRequired": "external",
+  "ssoSessionIdleTimeout": 2592000,
+  "ssoSessionMaxLifespan": 604800,
+  "users": [
+    {
+      "credentials": [
+        {
+          "temporary": false,
+          "type": "password",
+          "value": "Eventpro2026!"
+        }
+      ],
+      "email": "admin@eventpro.ma",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Admin",
+      "groups": [
+        "/admins"
+      ],
+      "lastName": "EventPro",
+      "username": "admin"
+    },
+    {
+      "attributes": {
+        "nomOrganisation": [
+          "Festival Atlas"
+        ],
+        "telephone": [
+          "0612345678"
+        ]
+      },
+      "credentials": [
+        {
+          "temporary": false,
+          "type": "password",
+          "value": "Eventpro2026!"
+        }
+      ],
+      "email": "organisateur@eventpro.ma",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Omar",
+      "groups": [
+        "/organisateurs"
+      ],
+      "lastName": "Organisateur",
+      "username": "organisateur"
+    },
+    {
+      "attributes": {
+        "telephone": [
+          "0698765432"
+        ]
+      },
+      "credentials": [
+        {
+          "temporary": false,
+          "type": "password",
+          "value": "Eventpro2026!"
+        }
+      ],
+      "email": "agent@eventpro.ma",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Sara",
+      "groups": [
+        "/agents-controle"
+      ],
+      "lastName": "Agent",
+      "username": "agent"
+    },
+    {
+      "attributes": {
+        "telephone": [
+          "0611111111"
+        ]
+      },
+      "credentials": [
+        {
+          "temporary": false,
+          "type": "password",
+          "value": "Eventpro2026!"
+        }
+      ],
+      "email": "client-a@eventpro.ma",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Yassine",
+      "groups": [
+        "/clients"
+      ],
+      "lastName": "Client A",
+      "username": "client-a"
+    },
+    {
+      "attributes": {
+        "telephone": [
+          "0622222222"
+        ]
+      },
+      "credentials": [
+        {
+          "temporary": false,
+          "type": "password",
+          "value": "Eventpro2026!"
+        }
+      ],
+      "email": "client-b@eventpro.ma",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Salma",
+      "groups": [
+        "/clients"
+      ],
+      "lastName": "Client B",
+      "username": "client-b"
+    }
+  ],
+  "verifyEmail": false,
+  "waitIncrementSeconds": 60
+}
