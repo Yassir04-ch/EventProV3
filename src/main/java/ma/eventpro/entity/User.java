@@ -30,4 +30,6 @@ public abstract class User {
     @Column(nullable = false)
     private String password;
 
+    @Column(name = "keycloak_id", unique = true)
+    private String keycloakId;
 }
